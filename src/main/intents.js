@@ -1,0 +1,164 @@
+// Fast, offline understanding of common PC commands (Indonesian + English).
+//
+// parse(text) -> [{ name, arguments }] or null.
+// Patterns are deliberately strict: only clear, imperative commands match.
+// Everything else (questions, chit-chat, compound requests) goes to the LLM.
+
+const UP = /\b(gedein|gedeen|besarin|besarkan|perbesar|kerasin|keraskan|naikin|naikkan|tambahin|tambah|kencengin|kencangkan|louder|raise|increase|turn (it )?up|volume up|up)\b/;
+const DOWN = /\b(kecilin|kecilkan|kecilan|perkecil|pelanin|pelankan|turunin|turunkan|kurangin|kurangi|lirihin|quieter|lower|decrease|reduce|turn (it )?down|volume down|down)\b/;
+const VOLUME = /\b(suara|suaranya|volume|volumenya|vol|sound|audio)\b/;
+const LITTLE = /\b(dikit|sedikit|little|bit|slightly)\b/;
+const LOTS = /\b(banget|sekali|bgt|a lot|much|jauh)\b/;
+
+const SITES = {
+  youtube: "https://www.youtube.com",
+  google: "https://www.google.com",
+  gmail: "https://mail.google.com",
+  instagram: "https://www.instagram.com",
+  facebook: "https://www.facebook.com",
+  tiktok: "https://www.tiktok.com",
+  twitter: "https://x.com",
+  github: "https://github.com",
+  chatgpt: "https://chatgpt.com",
+  netflix: "https://www.netflix.com",
+  tokopedia: "https://www.tokopedia.com",
+  shopee: "https://shopee.co.id",
+  linkedin: "https://www.linkedin.com",
+  "google maps": "https://maps.google.com",
+  maps: "https://maps.google.com",
+  conversia: "https://conversia.digital",
+};
+
+const FOLDERS = {
+  downloads: /\b(download|downloads|unduhan)\b/,
+  documents: /\b(dokumen|documents?|my documents)\b/,
+  desktop: /\b(desktop)\b/,
+  pictures: /\b(gambar|foto|pictures?|photos?)\b/,
+  music: /\b(musik|music|lagu)\b/,
+  videos: /\b(video|videos)\b/,
+};
+
+const NUM = "(\\d{1,3})";
+const call = (name, args = {}) => [{ name, arguments: args }];
+
+function clean(text) {
+  return String(text || "")
+    .toLowerCase()
+    .replace(/[?!.,]+$/g, "")
+    .replace(/\b(tolong|dong|donk|ya|yah|deh|sih|please|pls|plis|coba|bisa|bisakah|can you|could you|conversia|hey|hai|halo)\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parseDuration(t) {
+  const m = t.match(/(\d+(?:[.,]\d+)?)\s*(detik|dtk|second|seconds|sec|menit|mnt|minute|minutes|min|jam|hour|hours)\b/);
+  if (!m) return null;
+  const n = parseFloat(m[1].replace(",", "."));
+  const unit = m[2];
+  const mult = /^(jam|hour)/.test(unit) ? 3600 : /^(menit|mnt|min)/.test(unit) ? 60 : 1;
+  return Math.round(n * mult);
+}
+
+function parse(input) {
+  const t = clean(input);
+  if (!t || t.length > 120) return null;
+
+  // Questions go to the LLM, except a few direct ones handled below.
+  const isQuestion = /\b(kenapa|mengapa|gimana|bagaimana|apakah|why|how come)\b/.test(t);
+  if (isQuestion) return null;
+
+  // ------------------------------------------------------------ volume ----
+  if (VOLUME.test(t) || /^(mute|unmute)$/.test(t)) {
+    if (/\b(unmute|nyalain|nyalakan|hidupin|hidupkan|bunyiin)\b/.test(t) && !UP.test(t)) return call("set_mute", { muted: false });
+    if (/\b(mute|bisuin|bisukan|matiin|matikan|diamkan|senyapkan|off)\b/.test(t)) return call("set_mute", { muted: true });
+    const exact = t.match(new RegExp(`(?:jadi|ke|to|di|set|atur|=)\\s*${NUM}\\s*(%|persen|percent)?`)) || t.match(new RegExp(`(?:volume|suara)\\s*${NUM}\\b`));
+    if (exact) return call("set_volume", { level: Math.min(100, Number(exact[1])) });
+    if (/\b(maks|max|maksimal|full|penuh|paling (keras|kencang|besar))\b/.test(t)) return call("set_volume", { level: 100 });
+    const step = LITTLE.test(t) ? 5 : LOTS.test(t) ? 25 : 10;
+    if (DOWN.test(t)) return call("change_volume", { direction: "down", step });
+    if (UP.test(t)) return call("change_volume", { direction: "up", step });
+  }
+  if (/^(mute|bisukan|bisuin|diam)$/.test(t)) return call("set_mute", { muted: true });
+  if (/^(unmute)$/.test(t)) return call("set_mute", { muted: false });
+
+  // ------------------------------------------------------------- media ----
+  if (/\b(lagu|musik|music|song|track|video)\b.*\b(berikutnya|selanjutnya|next|skip|lewati)\b|\b(next|skip) (song|track|lagu)\b|^(next|skip|lewati)$/.test(t))
+    return call("media_control", { action: "next" });
+  if (/\b(lagu|musik|song|track)\b.*\b(sebelumnya|previous|kembali)\b|\b(previous|prev) (song|track)\b|^previous$/.test(t))
+    return call("media_control", { action: "previous" });
+  if (/^(pause|jeda|play|putar|lanjut|resume|stop)( (lagu|musik|music|video|song|spotify|youtube)(nya)?)?$/.test(t) ||
+      /\b(pause|jeda|jedain|hentikan sementara)\b.*\b(lagu|musik|music|video)\b/.test(t) ||
+      /\b(putar|play|lanjutkan|lanjutin)\b (lagi )?(lagu|musik|music|video)(nya)?$/.test(t))
+    return call("media_control", { action: /^stop/.test(t) ? "stop" : "play_pause" });
+
+  // --------------------------------------------------------- brightness ---
+  if (/\b(kecerahan|brightness|layar)\b/.test(t) && /\b(terang\w*|redup\w*|gelap\w*|kecerahan|brightness)\b/.test(t)) {
+    const exact = t.match(new RegExp(`${NUM}\\s*(%|persen|percent)?`));
+    if (exact) return call("set_brightness", { level: Math.min(100, Number(exact[1])) });
+    if (/\b(redup\w*|gelap\w*|dim|kurangi|turunkan|turunin|kecilin)\b/.test(t)) return call("set_brightness", { level: 30 });
+    if (/\b(terang\w*|naikkan|naikin|tambah)\b/.test(t)) return call("set_brightness", { level: 90 });
+  }
+
+  // -------------------------------------------------------- screenshot ----
+  if (/\b(screenshot|screen shot|tangkap layar|ss layar|capture (the )?screen|cekrek layar)\b/.test(t)) return call("take_screenshot");
+
+  // --------------------------------------------------------- lock/desk ----
+  if (/\b(kunci|lock)\b.*\b(layar|laptop|komputer|pc|screen|computer)\b|^(lock|kunci)$/.test(t)) return call("lock_screen");
+  if (/\b(tampilkan desktop|lihat desktop|show desktop|minimize (semua|all)|kecilkan semua jendela|sembunyikan semua jendela)\b/.test(t)) return call("show_desktop");
+
+  // --------------------------------------------------------------- power --
+  if (/\b(batal(kan|in)?|cancel)\b.*\b(shutdown|matikan|mati|restart)\b/.test(t)) return call("system_power", { action: "cancel_shutdown" });
+  if (/\b(sleep|tidurkan|tidurin)\b.*\b(komputer|laptop|pc|computer)?\b/.test(t) && /\b(sleep|tidurkan|tidurin)\b/.test(t)) return call("system_power", { action: "sleep" });
+  if (/\b(shutdown|shut down|matikan|matiin)\b.*\b(komputer|laptop|pc|computer)\b|^shutdown$/.test(t)) return call("system_power", { action: "shutdown" });
+  if (/\b(restart|reboot|mulai ulang)\b/.test(t)) return call("system_power", { action: "restart" });
+
+  // --------------------------------------------------------------- timer --
+  if (/\b(timer|pengingat|ingatkan|ingetin|remind|alarm|setel waktu|hitung mundur)\b/.test(t)) {
+    const s = parseDuration(t);
+    if (s) {
+      const label = (t.match(/\b(?:untuk|buat|to|for)\s+(.+?)(?:\s+(?:dalam|in)\s+\d.*)?$/) || [])[1];
+      return call("set_timer", { seconds: s, ...(label && !/^\d/.test(label) ? { label } : {}) });
+    }
+  }
+
+  // --------------------------------------------------------------- search -
+  // "buka (web) youtube (terus) cari X", "buka google lalu cari X"
+  let m = t.match(
+    /^(?:buka(?:in|kan)?|open|ke)\s+(?:web(?:site)?\s+|situs\s+|aplikasi\s+)?(youtube|google)\s+(?:(?:terus|trus|lalu|dan|habis itu|then|and)\s+)?(?:cari(?:in|kan)?|search(?: for)?|putar(?:in|kan)?|puterin|play|setel|tonton)\s+(?:video\s+|lagu\s+)?(.+)$/,
+  );
+  if (m) return call("web_search", { query: m[2], site: m[1] });
+  // "cari video X", "putar lagu X" (no site named) -> YouTube
+  m = t.match(/^(?:cari(?:in|kan)?|putar(?:in|kan)?|puterin|play|setel|tonton)\s+((?:video|lagu|trailer|film|mv|klip)\s+.+)$/);
+  if (m && !/\b(di|on)\s+google$/.test(t))
+    return call("web_search", { query: m[1].replace(/^video\s+/, "").replace(/\s+(?:di|on)\s+youtube$/, ""), site: "youtube" });
+
+  m = t.match(/^(?:cari(?:in|kan)?|search|googling|google)\s+(.+?)\s+(?:di|on|in)\s+youtube$/) ||
+          t.match(/^(?:putar|play|puterin|setel)\s+(.+?)\s+(?:di|on)\s+youtube$/) ||
+          t.match(/^youtube\s+(.+)$/);
+  if (m) return call("web_search", { query: m[1], site: "youtube" });
+  m = t.match(/^(?:cari(?:in|kan)?|search(?: for)?|googling|google(?:in)?)\s+(.+?)(?:\s+(?:di|on)\s+google)?$/);
+  if (m) return call("web_search", { query: m[1], site: "google" });
+
+  // --------------------------------------------------------------- open ---
+  m = t.match(/^(?:buka(?:in|kan)?|bukain|jalankan|jalanin|nyalakan|open|launch|start|run)\s+(?:aplikasi\s+|app\s+|the\s+|web(?:site)?\s+|situs\s+)?(.+)$/);
+  if (m) {
+    let target = m[1].replace(/\b(sekarang|now|untuk saya|buat aku|buat saya)\b/g, "").trim();
+    if (/\bfolder\b/.test(target) || Object.values(FOLDERS).some((re) => re.test(target) && /\bfolder\b/.test(t))) {
+      for (const [folder, re] of Object.entries(FOLDERS)) if (re.test(target)) return call("open_folder", { folder });
+    }
+    if (/^(download|downloads|unduhan)$/.test(target)) return call("open_folder", { folder: "downloads" });
+    if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/.test(target)) return call("open_url", { url: target });
+    if (SITES[target]) return call("open_url", { url: SITES[target] });
+    if (target && target.length <= 40) return call("open_app", { name: target });
+  }
+  m = t.match(/^(?:tutup|close|keluar dari|quit)\s+(?:aplikasi\s+)?(.+)$/);
+  if (m && m[1].length <= 40) return call("close_app", { name: m[1] });
+
+  // ---------------------------------------------------------------- info --
+  if (/\b(baterai|batre|battery)\b/.test(t)) return call("get_system_status", { topic: "battery" });
+  if (/\b(ram|memori|memory)\b.*\b(pakai|terpakai|berapa|usage|used)\b/.test(t)) return call("get_system_status", { topic: "memory" });
+
+  return null;
+}
+
+module.exports = { parse };

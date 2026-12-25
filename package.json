@@ -1,0 +1,65 @@
+{
+  "name": "conversia-desktop",
+  "productName": "Conversia",
+  "version": "1.0.0",
+  "description": "Conversia desktop companion: an AI avatar that lives on your PC and can control it by voice.",
+  "author": "Conversia",
+  "license": "UNLICENSED",
+  "private": true,
+  "main": "src/main/main.js",
+  "scripts": {
+    "vendor": "node scripts/copy-vendor.js",
+    "icons": "electron scripts/make-icon.js",
+    "start": "npm run vendor && electron .",
+    "dev": "npm run vendor && electron . --dev",
+    "dist": "npm run vendor && electron-builder --win nsis --x64",
+    "dist:dir": "npm run vendor && electron-builder --win dir --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.0.0",
+    "pixi-live2d-display": "0.4.0",
+    "pixi.js": "6.5.10",
+    "three": "^0.188.0"
+  },
+  "build": {
+    "appId": "digital.conversia.desktop",
+    "productName": "Conversia",
+    "copyright": "Conversia",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "config.default.json",
+      "package.json",
+      "!assets/icon.png",
+      "!src/main/selftest.js",
+      "!**/*.map"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "artifactName": "Conversia-Desktop-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Conversia",
+      "runAfterFinish": true
+    }
+  }
+}

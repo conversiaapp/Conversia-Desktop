@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+    <title>Pengaturan Conversia</title>
+    <style>
+      :root { --blue:#2563eb; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; }
+      * { box-sizing:border-box; }
+      body { margin:0; background:#f4f7ff; color:var(--ink); }
+      header { display:flex; align-items:center; gap:12px; padding:22px 26px 6px; }
+      header img { width:40px; height:40px; object-fit:contain; }
+      header h1 { margin:0; font-size:19px; letter-spacing:-0.02em; }
+      header p { margin:2px 0 0; color:var(--muted); font-size:12.5px; }
+      main { padding:10px 26px 16px; }
+      section { background:#fff; border-radius:16px; padding:16px 18px; margin-top:12px; box-shadow:0 0 0 1px var(--line); }
+      h2 { margin:0 0 10px; font-size:12px; letter-spacing:0.14em; color:var(--blue); text-transform:uppercase; }
+      label.row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:7px 0; font-size:13.5px; }
+      label.field { display:block; font-size:12.5px; color:var(--muted); margin:8px 0 0; }
+      input[type=text], select { width:100%; margin-top:4px; padding:9px 11px; border-radius:10px; border:1px solid var(--line); font:inherit; font-size:13.5px; color:var(--ink); background:#fff; }
+      input[type=range] { width:160px; accent-color:var(--blue); }
+      input[type=checkbox] { width:18px; height:18px; accent-color:var(--blue); }
+      .account { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:13.5px; }
+      .account small { display:block; color:var(--muted); }
+      button { white-space:nowrap; border:0; border-radius:999px; padding:9px 16px; font:inherit; font-size:13px; font-weight:700; cursor:pointer; background:var(--blue); color:#fff; }
+      button.ghost { background:#eef2ff; color:#1d4ed8; }
+      footer { position:sticky; bottom:0; display:flex; align-items:center; justify-content:space-between; padding:14px 26px; background:rgba(244,247,255,0.96); border-top:1px solid var(--line); }
+      #msg { font-size:12.5px; color:var(--muted); }
+      .avatars { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+      .av { position:relative; border:0; padding:0; border-radius:14px; background:#f1f5ff; box-shadow:0 0 0 1px var(--line); cursor:pointer; overflow:hidden; text-align:left; color:var(--ink); font:inherit; white-space:normal; }
+      .av:hover { box-shadow:0 0 0 2px #93c5fd; }
+      .av.selected { box-shadow:0 0 0 2px var(--blue); }
+      .av .img { position:relative; height:92px; overflow:hidden; display:flex; align-items:center; justify-content:center; background:linear-gradient(180deg,#f8fbff,#dfe9ff); }
+      .av .img img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
+      .av .img span { font-size:30px; font-weight:800; color:#93a8d8; }
+      .av .meta { padding:6px 8px 8px; }
+      .av .name { display:block; font-size:12.5px; font-weight:700; }
+      .av .sub { display:block; font-size:11px; color:var(--muted); }
+      .av .badge { position:absolute; top:6px; left:6px; font-size:10px; font-weight:800; letter-spacing:.06em; padding:2px 6px; border-radius:999px; background:rgba(255,255,255,.92); color:#1d4ed8; }
+      .av .bar { position:absolute; left:0; bottom:0; height:3px; background:var(--blue); width:0; transition:width .2s; }
+      .av.busy { cursor:progress; opacity:.85; }
+      .hint { font-size:12px; color:var(--muted); margin:6px 0 0; line-height:1.5; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <img src="../../../assets/app-icon.png" alt="" />
+      <div>
+        <h1>Pengaturan Conversia</h1>
+        <p id="version"></p>
+      </div>
+    </header>
+    <main>
+      <section>
+        <h2>Akun</h2>
+        <div class="account">
+          <div><span id="acct-name">Belum masuk</span><small id="acct-email">Masuk untuk ngobrol bebas dan perintah suara.</small></div>
+          <button id="acct-btn" type="button">Masuk dengan Google</button>
+        </div>
+      </section>
+
+      <section>
+        <h2>Pilih avatar</h2>
+        <div id="avatars" class="avatars"></div>
+        <p class="hint" id="avatar-hint">Mao sudah terpasang. Avatar lain diunduh sekali dari server Conversia saat dipilih, lalu bisa dipakai offline.</p>
+      </section>
+
+      <section>
+        <h2>Suara</h2>
+        <label class="row">Avatar membacakan jawaban <input id="voiceReplies" type="checkbox" /></label>
+        <label class="row">Pakai suara Conversia (lebih natural) <input id="cloudVoice" type="checkbox" /></label>
+        <label class="field">Gaya suara
+          <select id="voiceStyle">
+            <option value="cute">Cewek lucu</option>
+            <option value="natural">Natural</option>
+          </select>
+        </label>
+        <label class="field">Suara Conversia
+          <select id="voiceName">
+            <option value="nova">Nova (ceria)</option>
+            <option value="shimmer">Shimmer (lembut)</option>
+            <option value="coral">Coral (hangat)</option>
+          </select>
+        </label>
+        <label class="field">Bahasa ucapan
+          <select id="language">
+            <option value="id">Bahasa Indonesia</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+      </section>
+
+      <section>
+        <h2>Avatar</h2>
+        <label class="row">Ukuran avatar <input id="avatarScale" type="range" min="0.6" max="1.6" step="0.1" /></label>
+        <label class="field">Tombol pintas untuk bicara
+          <input id="hotkey" type="text" placeholder="CommandOrControl+Shift+Space" />
+        </label>
+        <label class="row">Jalankan saat Windows mulai <input id="launchAtStartup" type="checkbox" /></label>
+      </section>
+
+      <section>
+        <h2>Server</h2>
+        <label class="field">Alamat backend Conversia <input id="backendUrl" type="text" /></label>
+        <label class="field">Alamat aplikasi web Conversia <input id="frontendUrl" type="text" /></label>
+        <p class="hint">Ubah ini untuk memakai server produksi. Setelah mengganti backend, masuk ulang dengan Google.</p>
+      </section>
+    </main>
+    <footer>
+      <span id="msg"></span>
+      <button id="save" type="button">Simpan</button>
+    </footer>
+    <script src="settings.js"></script>
+  </body>
+</html>
