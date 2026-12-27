@@ -25,8 +25,13 @@ import { create3D } from "./avatar-3d.js";
   const state = {
     auth: { loggedIn: false, user: null },
     voiceReplies: true,
-    cloudVoice: true,
+    speakCloud: true, // false = Windows voices only
+    listenNeedsLogin: true,
     voiceStyle: "cute",
+    speechRate: 1,
+    voiceVolume: 0.9,
+    followCursor: true,
+    lockPosition: false,
     busy: false,
     listening: false,
     speaking: false,
@@ -78,7 +83,7 @@ import { create3D } from "./avatar-3d.js";
 
   // Eyes follow the mouse anywhere on screen.
   setInterval(async () => {
-    if (!driver) return;
+    if (!driver || !state.followCursor) return;
     const c = await api.cursor();
     const d = driver; // may have been swapped while awaiting
     if (c && d) d.focus(c.x, c.y);
@@ -129,7 +134,7 @@ import { create3D } from "./avatar-3d.js";
   els.stage.addEventListener("pointerdown", (e) => {
     if (e.button === 2) return;
     if (!overModel(e.clientX, e.clientY)) return;
-    drag = { x: e.screenX, y: e.screenY, moved: 0 };
+    drag = { x: e.screenX, y: e.screenY, moved: 0, locked: state.lockPosition };
     els.stage.setPointerCapture(e.pointerId);
     document.body.classList.add("dragging");
   });
@@ -141,7 +146,7 @@ import { create3D } from "./avatar-3d.js";
     drag.moved += Math.abs(dx) + Math.abs(dy);
     drag.x = e.screenX;
     drag.y = e.screenY;
-    if (drag.moved > 4) api.moveBy(dx, dy);
+    if (drag.moved > 4 && !drag.locked) api.moveBy(dx, dy);
   });
   els.stage.addEventListener("pointerup", (e) => {
     if (!drag) return;
@@ -241,7 +246,7 @@ import { create3D } from "./avatar-3d.js";
     state.speaking = true;
     playMotion();
     let bytes = null;
-    if (state.cloudVoice && state.auth.loggedIn) {
+    if (state.speakCloud) {
       try {
         bytes = await api.tts(text);
       } catch {
@@ -262,10 +267,11 @@ import { create3D } from "./avatar-3d.js";
       const url = URL.createObjectURL(new Blob([bytes], { type: "audio/mpeg" }));
       const audio = new Audio(url);
       // "Cewek lucu": a touch higher and brighter.
+      audio.volume = state.voiceVolume;
       if (state.voiceStyle === "cute") {
         audio.preservesPitch = false;
-        audio.playbackRate = 1.06;
-      }
+        audio.playbackRate = 1.06 * state.speechRate;
+      } else if (state.speechRate !== 1) audio.playbackRate = state.speechRate;
       currentAudio = audio;
       const src = audioCtx.createMediaElementSource(audio);
       const analyser = audioCtx.createAnalyser();
@@ -316,7 +322,8 @@ import { create3D } from "./avatar-3d.js";
         u.voice = voice;
         u.lang = voice.lang;
       } else u.lang = "id-ID";
-      u.rate = cute ? 1.08 : 1.02;
+      u.rate = (cute ? 1.08 : 1.02) * state.speechRate;
+      u.volume = state.voiceVolume;
       u.pitch = cute ? 1.6 : 1;
       const t0 = performance.now();
       fakeMouthTimer = setInterval(() => {
@@ -350,7 +357,7 @@ import { create3D } from "./avatar-3d.js";
     }
     if (state.busy) return;
     stopSpeaking();
-    if (!state.auth.loggedIn) {
+    if (state.listenNeedsLogin && !state.auth.loggedIn) {
       showBubble("Perintah suara butuh akun Conversia. Masuk dulu ya, atau ketik perintahnya, misalnya \"kecilin suara\".", {
         actions: [
           { label: "Masuk dengan Google", onClick: () => api.login() },
@@ -369,6 +376,7 @@ import { create3D } from "./avatar-3d.js";
     setStatus(null);
     if (res?.error) {
       if (res.error === "not_logged_in") showBubble("Sesi login habis. Masuk lagi ya.", { actions: loginActions(), sticky: true });
+      else if (res.error === "no_key") showBubble("API key untuk pengenal suara belum diisi. Cek Pengaturan, bagian Suara.");
       else if (res.error === "http_404") showBubble("Server Conversia belum punya fitur suara desktop. Sementara ketik perintahnya ya (tombol keyboard di bawah).");
       else showBubble("Maaf, suaranya gagal dikenali. Coba lagi ya.");
       return;
@@ -570,9 +578,7 @@ import { create3D } from "./avatar-3d.js";
     const s = await api.state();
     Object.assign(state, {
       auth: s.auth,
-      voiceReplies: s.voiceReplies,
-      cloudVoice: s.cloudVoice,
-      voiceStyle: s.voiceStyle || "cute",
+      ...s.voice,
     });
     await loadAvatar(s.avatar);
     const name = s.auth.user?.name ? `, ${String(s.auth.user.name).split(/[ @_]/)[0]}` : "";

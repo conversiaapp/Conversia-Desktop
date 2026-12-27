@@ -1,25 +1,71 @@
 // The companion's conversation loop:
 //   1. Clear, simple commands ("kecilin suara") run instantly from intents.js.
-//   2. Everything else goes to the Conversia backend LLM, which may return
-//      tool calls; we run them here and, when the answer depends on the
-//      results (battery level, ...), ask the LLM once more for the reply.
-//   3. Without a login or a connection, only local commands work.
-
+//   2. Everything else goes to the chosen brain (Pengaturan -> Otak AI):
+//      Conversia Cloud (through the Conversia server), a cloud provider with
+//      the user's own API key (OpenAI, Claude, Gemini, OpenRouter) or a local
+//      model (Ollama, LM Studio). The brain may call tools; they run here, on
+//      this PC.
+//   3. Agent mode: after the tools ran, the brain sees the results and may
+//      call more tools, up to agentMaxSteps rounds, then sums up.
+//   4. If a direct provider fails and llmFallback is on, Conversia Cloud
+//      answers instead (when signed in).
+const fs = require("fs");
 const os = require("os");
+const path = require("path");
 const intents = require("./intents");
 const skills = require("./skills");
 const api = require("./api");
 const auth = require("./auth");
+const settings = require("./settings");
+const avatars = require("./avatars");
+const llm = require("./providers/llm");
+const { toolsFor } = require("./brain/tools");
+const prompt = require("./brain/prompt");
 
-const history = [];
 const MAX_HISTORY = 16;
+const DAY = 24 * 3600 * 1000;
+let history = null; // [{ role, content, at }]
+
+// ---------------------------------------------------------------- history --
+function historyFile() {
+  const { app } = require("electron");
+  return path.join(app.getPath("userData"), "history.json");
+}
+
+function loadHistory() {
+  if (history) return history;
+  history = [];
+  const days = settings.get().historyDays;
+  if (!days) return history;
+  try {
+    const saved = JSON.parse(fs.readFileSync(historyFile(), "utf8"));
+    const since = Date.now() - days * DAY;
+    history = (Array.isArray(saved) ? saved : []).filter((m) => m && m.at > since && typeof m.content === "string").slice(-MAX_HISTORY);
+  } catch {
+    /* none yet */
+  }
+  return history;
+}
+
+function saveHistory() {
+  try {
+    if (settings.get().historyDays) fs.writeFileSync(historyFile(), JSON.stringify(history));
+    else fs.rmSync(historyFile(), { force: true });
+  } catch (e) {
+    console.warn("history save failed:", e.message);
+  }
+}
 
 function remember(role, content) {
   if (!content) return;
-  history.push({ role, content });
+  loadHistory().push({ role, content, at: Date.now() });
   while (history.length > MAX_HISTORY) history.shift();
+  saveHistory();
 }
 
+const plainHistory = () => loadHistory().map(({ role, content }) => ({ role, content }));
+
+// ---------------------------------------------------------------- context --
 function context() {
   const now = new Date();
   return {
@@ -29,6 +75,8 @@ function context() {
     userName: auth.getState().user?.name || undefined,
   };
 }
+
+const avatarName = (s) => avatars.CATALOG.find((a) => a.id === s.avatarId)?.name;
 
 function localSmallTalk(text) {
   const t = text.toLowerCase();
@@ -43,10 +91,23 @@ function localSmallTalk(text) {
 }
 
 const NOT_LOGGED_IN =
-  "Aku belum tersambung ke akun Conversia, jadi sekarang aku baru bisa perintah sederhana, misalnya kecilin suara atau buka notepad. Masuk lewat menu supaya aku bisa ngobrol bebas.";
-const OFFLINE =
-  "Maaf, aku lagi nggak bisa terhubung ke server Conversia. Perintah sederhana seperti atur volume tetap bisa.";
+  "Aku belum tersambung ke akun Conversia, jadi sekarang aku baru bisa perintah sederhana, misalnya kecilin suara atau buka notepad. Masuk lewat menu, atau pilih otak AI sendiri di Pengaturan, supaya aku bisa ngobrol bebas.";
+const OFFLINE = "Maaf, aku lagi nggak bisa terhubung ke server Conversia. Perintah sederhana seperti atur volume tetap bisa.";
+const OLD_SERVER =
+  "Server Conversia yang tersambung belum punya fitur asisten desktop, jadi aku belum bisa ngobrol bebas. Perintah PC seperti kecilin suara, buka YouTube, atau cek baterai tetap bisa ya.";
 
+function providerError(provider, e) {
+  const label = llm.LABELS[provider] || provider;
+  if (e.code === "no_key") return `API key ${label} belum diisi. Isi dulu di Pengaturan, bagian Otak AI.`;
+  if (e.code === "no_model") return `Model untuk ${label} belum dipilih. Pilih dulu di Pengaturan, bagian Otak AI.`;
+  if (e.code === "offline" && llm.LOCAL.has(provider)) return `Aku nggak bisa terhubung ke ${label}. Pastikan aplikasinya sudah jalan dan modelnya sudah diunduh.`;
+  if (e.code === "offline" || e.code === "timeout") return `${label} lagi nggak bisa dihubungi. Coba lagi sebentar lagi ya.`;
+  if (e.code === "http_401" || e.code === "http_403") return `API key ${label} ditolak. Cek lagi di Pengaturan, bagian Otak AI.`;
+  if (e.code === "http_429") return `Kuota ${label} lagi habis atau terlalu banyak permintaan. Coba lagi nanti ya.`;
+  return `Otak AI ${label} lagi error, coba lagi ya.`;
+}
+
+// ------------------------------------------------------------------ tools --
 async function runCalls(calls, ctx) {
   const results = [];
   for (const c of calls.slice(0, 6)) {
@@ -57,6 +118,124 @@ async function runCalls(calls, ctx) {
   return results;
 }
 
+const forModel = (r) => ({ ok: r.result.ok, ...(r.result.data !== undefined ? { data: r.result.data } : {}), note: r.result.say });
+const DATA_TOOLS = new Set(["get_system_status", "list_folder", "find_files", "read_file"]);
+
+// ----------------------------------------------------------------- brains --
+// Each brain answers one step: given the turn's tool rounds so far, it returns
+// { content, toolCalls, agent } where agent says it can keep going after results.
+
+function directBrain(provider, s) {
+  const system = prompt.systemPrompt(s, context(), avatarName(s));
+  const tools = toolsFor(s);
+  return async (rounds) => {
+    const messages = plainHistory();
+    for (const r of rounds) {
+      messages.push({
+        role: "assistant",
+        content: r.content || "",
+        tool_calls: r.calls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: JSON.stringify(c.arguments ?? {}) } })),
+      });
+      for (const res of r.results) messages.push({ role: "tool", tool_call_id: res.id, content: JSON.stringify(forModel(res)).slice(0, 9000) });
+    }
+    const out = await llm.chat({ provider, system, messages, tools, maxTokens: s.agentEnabled ? 500 : 300 });
+    return { ...out, agent: true };
+  };
+}
+
+function conversiaBrain(s) {
+  const ctx = { ...context(), persona: prompt.persona(s, avatarName(s)), notes: prompt.notes(s) };
+  const tools = toolsFor(s);
+  return async (rounds) => {
+    const out = await api.call("/api/desktop/assistant", {
+      json: {
+        messages: plainHistory(),
+        context: ctx,
+        tools,
+        agent: s.agentEnabled,
+        ...(rounds.length
+          ? {
+              tool_rounds: rounds.map((r) => ({ tool_calls: r.calls, results: r.results.map((res) => ({ id: res.id, result: forModel(res) })) })),
+              // older servers only read one round
+              tool_round: {
+                tool_calls: rounds[rounds.length - 1].calls,
+                results: rounds[rounds.length - 1].results.map((res) => ({ id: res.id, result: forModel(res) })),
+              },
+            }
+          : {}),
+      },
+      timeout: 45000,
+    });
+    return {
+      content: (out.reply || "").trim(),
+      toolCalls: Array.isArray(out.tool_calls) ? out.tool_calls : [],
+      agent: out.agent === true,
+    };
+  };
+}
+
+/** Runs one user turn with a brain. Returns { reply, actions }. */
+async function think(brain, s, ctx) {
+  const maxSteps = s.agentEnabled ? s.agentMaxSteps : 1;
+  const rounds = [];
+  const actions = [];
+  let step = await brain(rounds);
+
+  for (let i = 0; ; i++) {
+    const calls = (step.toolCalls || []).filter((c) => c && c.name);
+    if (!calls.length) {
+      const said = rounds.flatMap((r) => r.results.map((x) => x.result.say));
+      return { reply: step.content || said.join(" "), actions };
+    }
+    if (i >= maxSteps) {
+      return { reply: step.content || "Aku berhenti dulu di sini ya, langkahnya sudah banyak. Bilang kalau mau aku lanjutkan.", actions };
+    }
+    // The brain repeats exactly what it already did: stop instead of looping.
+    const sig = (c) => `${c.name}:${JSON.stringify(c.arguments ?? {})}`;
+    const done = new Set(rounds.flatMap((r) => r.calls.map(sig)));
+    if (rounds.length && calls.every((c) => done.has(sig(c)))) {
+      const last = rounds[rounds.length - 1].results;
+      return { reply: step.content || last.map((r) => r.result.say).join(" "), actions };
+    }
+
+    const results = await runCalls(calls, ctx);
+    actions.push(...results.map((r) => ({ name: r.name, ok: r.result.ok })));
+    rounds.push({ content: step.content, calls, results });
+
+    const failed = results.filter((r) => !r.result.ok);
+    const needsData = results.some((r) => r.result.ok && r.result.data !== undefined && DATA_TOOLS.has(r.name));
+    const agentMode = s.agentEnabled && step.agent;
+
+    if (!needsData && !(agentMode && failed.length)) {
+      // Plain actions: the brain's own confirmation is enough, unless
+      // something failed, then say what actually happened.
+      if (failed.length) return { reply: results.map((r) => r.result.say).join(" "), actions };
+      return { reply: step.content || results.map((r) => r.result.say).join(" "), actions };
+    }
+
+    try {
+      step = await brain(rounds);
+    } catch {
+      return { reply: results.map((r) => r.result.say).join(" "), actions };
+    }
+    if (!agentMode) {
+      // Older server / agent off: one answer about the results, no more tools.
+      return { reply: step.content || results.map((r) => r.result.say).join(" "), actions };
+    }
+  }
+}
+
+async function askConversia(s, ctx) {
+  if (!auth.getState().loggedIn) return { reply: NOT_LOGGED_IN, actions: [], needsLogin: true, failed: true };
+  try {
+    return await think(conversiaBrain(s), s, ctx);
+  } catch (e) {
+    if (e.status === 401) return { reply: NOT_LOGGED_IN, actions: [], needsLogin: true, failed: true };
+    if (e.status === 404) return { reply: OLD_SERVER, actions: [], failed: true };
+    return { reply: OFFLINE, actions: [], failed: true };
+  }
+}
+
 /**
  * Handles one user utterance. Returns { reply, actions }.
  * ctx: { confirm(question), hideCompanion(), showCompanion(), announce(text), onAction(name) }
@@ -64,6 +243,7 @@ async function runCalls(calls, ctx) {
 async function ask(text, ctx = {}) {
   const userText = String(text || "").trim().slice(0, 1000);
   if (!userText) return { reply: "", actions: [] };
+  const s = settings.get();
 
   const small = localSmallTalk(userText);
   if (small) {
@@ -72,10 +252,9 @@ async function ask(text, ctx = {}) {
     return { reply: small, actions: [] };
   }
 
-  remember("user", userText);
-  const local = intents.parse(userText);
-
   // 1. Fast path for clear commands.
+  const local = intents.parse(userText);
+  remember("user", userText);
   if (local) {
     const calls = local.map((c, i) => ({ id: `local_${i}`, ...c }));
     const results = await runCalls(calls, ctx);
@@ -84,63 +263,39 @@ async function ask(text, ctx = {}) {
     return { reply, actions: results.map((r) => ({ name: r.name, ok: r.result.ok })) };
   }
 
-  if (!auth.getState().loggedIn) {
-    history.pop();
-    return { reply: NOT_LOGGED_IN, actions: [], needsLogin: true };
-  }
-
-  // 2. LLM with tools.
-  let first;
-  try {
-    first = await api.assistant(history, context());
-  } catch (e) {
-    history.pop();
-    if (e.status === 401) return { reply: NOT_LOGGED_IN, actions: [], needsLogin: true };
-    if (e.status === 404) {
-      return {
-        reply: "Server Conversia yang tersambung belum punya fitur asisten desktop, jadi aku belum bisa ngobrol bebas. Perintah PC seperti kecilin suara, buka YouTube, atau cek baterai tetap bisa ya.",
-        actions: [],
-      };
-    }
-    return { reply: OFFLINE, actions: [] };
-  }
-
-  const calls = Array.isArray(first.tool_calls) ? first.tool_calls : [];
-  let reply = (first.reply || "").trim();
-  if (!calls.length) {
-    remember("assistant", reply);
-    return { reply, actions: [] };
-  }
-
-  const results = await runCalls(calls, ctx);
-  const failed = results.filter((r) => !r.result.ok);
-  const informative = results.some((r) => r.result.data && r.name === "get_system_status");
-
-  if (failed.length) {
-    // The LLM's confirmation would be wrong; say what actually happened.
-    const okSays = results.filter((r) => r.result.ok).map((r) => r.result.say);
-    reply = [...okSays, ...failed.map((r) => r.result.say)].join(" ");
-  } else if (!reply && !informative) {
-    // Actions without a spoken line: the skills' own sentences are enough.
-    reply = results.map((r) => r.result.say).join(" ");
-  } else if (informative) {
+  // 2. The chosen brain.
+  let out;
+  if (s.llmProvider === "conversia") out = await askConversia(s, ctx);
+  else {
     try {
-      const follow = await api.assistant(history, context(), {
-        tool_calls: calls,
-        results: results.map((r) => ({ id: r.id, result: { ok: r.result.ok, data: r.result.data, note: r.result.say } })),
-      });
-      reply = (follow.reply || "").trim() || results.map((r) => r.result.say).join(" ");
-    } catch {
-      reply = results.map((r) => r.result.say).join(" ");
+      out = await think(directBrain(s.llmProvider, s), s, ctx);
+    } catch (e) {
+      console.warn(`llm ${s.llmProvider} failed:`, e.code, e.message);
+      if (s.llmFallback && auth.getState().loggedIn) {
+        out = await askConversia(s, ctx);
+      } else out = { reply: providerError(s.llmProvider, e), actions: [], failed: true };
     }
   }
 
-  remember("assistant", reply);
-  return { reply, actions: results.map((r) => ({ name: r.name, ok: r.result.ok })) };
+  if (out.failed) {
+    history.pop(); // the question was not answered; do not keep it
+    saveHistory();
+  } else remember("assistant", out.reply);
+  const { failed: _f, ...result } = out;
+  return result;
 }
 
 function reset() {
-  history.length = 0;
+  history = [];
+  saveHistory();
 }
 
-module.exports = { ask, reset };
+/** Called when historyDays changes. */
+function applyHistorySetting() {
+  if (!history) return;
+  const days = settings.get().historyDays;
+  if (days) history = history.filter((m) => m.at > Date.now() - days * DAY);
+  saveHistory();
+}
+
+module.exports = { ask, reset, applyHistorySetting };

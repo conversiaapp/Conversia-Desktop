@@ -11,4 +11,14 @@ contextBridge.exposeInMainWorld("conversiaSettings", {
   selectAvatar: (id) => ipcRenderer.invoke("avatars:select", id),
   onSynced: (cb) => ipcRenderer.on("settings:synced", () => cb()),
   onAvatarProgress: (cb) => ipcRenderer.on("avatars:progress", (_e, p) => cb(p)),
+  // API keys: write-only; the answer is masked ("••••last4")
+  setKey: (name, value) => ipcRenderer.invoke("secrets:set", name, value),
+  testLlm: (provider) => ipcRenderer.invoke("llm:test", provider),
+  listModels: (provider) => ipcRenderer.invoke("llm:models", provider),
+  testVoice: (provider) => ipcRenderer.invoke("voice:test", provider),
+  listVoices: (provider) => ipcRenderer.invoke("voice:voices", provider),
+  addFolder: (mode) => ipcRenderer.invoke("folders:add", mode),
+  updateFolder: (path, mode) => ipcRenderer.invoke("folders:update", path, mode),
+  clearHistory: () => ipcRenderer.invoke("history:clear"),
+  resetAll: () => ipcRenderer.invoke("settings:reset"),
 });

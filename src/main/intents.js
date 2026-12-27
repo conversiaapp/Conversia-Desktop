@@ -39,6 +39,7 @@ const FOLDERS = {
 };
 
 const NUM = "(\\d{1,3})";
+const FILE_EXT = /\.(pdf|docx?|xlsx?|pptx?|txt|md|csv|json|log|png|jpe?g|zip)\b/;
 const call = (name, args = {}) => [{ name, arguments: args }];
 
 function clean(text) {
@@ -75,6 +76,12 @@ function parse(input) {
   // Questions go to the LLM, except a few direct ones handled below.
   const isQuestion = /\b(kenapa|mengapa|gimana|bagaimana|apakah|why|how come)\b/.test(t);
   if (isQuestion) return null;
+
+  // Files, conditions and several steps in one sentence go to the brain,
+  // which can look at results and chain actions (agent mode).
+  if (/\b(file|files|berkas|ringkas|rangkum|ringkasin|rangkumin)\b(?!\s+explorer)/.test(t) || FILE_EXT.test(t)) return null;
+  if (/\b(kalau|kalo|jika|if)\b.+\b(di bawah|di atas|kurang dari|lebih dari|habis|sudah|udah|selesai|below|above|under|over)\b/.test(t)) return null;
+  if (/\s(terus|lalu|kemudian|habis itu|abis itu|trus|then)\s/.test(t) && !/^(?:buka|open|bukain)\s+(?:youtube|yt)\b/.test(t)) return null;
 
   // ------------------------------------------------------------ volume ----
   if (VOLUME.test(t) || /^(mute|unmute)$/.test(t)) {
@@ -182,6 +189,8 @@ function parse(input) {
       for (const [folder, re] of Object.entries(FOLDERS)) if (re.test(target)) return call("open_folder", { folder });
     }
     if (/^(download|downloads|unduhan)$/.test(target)) return call("open_folder", { folder: "downloads" });
+    // Another folder (maybe one the user shared): let the brain find it.
+    if (/^folder\b/.test(target)) return null;
     if (/^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/.test(target)) return call("open_url", { url: target });
     if (SITES[target]) return call("open_url", { url: SITES[target] });
     if (target && target.length <= 40) return call("open_app", { name: target });

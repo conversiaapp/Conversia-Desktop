@@ -2,118 +2,274 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src blob:"
+    />
     <title>Pengaturan Conversia</title>
     <style>
-      :root { --blue:#2563eb; --ink:#0f172a; --muted:#64748b; --line:#e2e8f0; font-family:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif; }
-      * { box-sizing:border-box; }
-      body { margin:0; background:#f4f7ff; color:var(--ink); }
-      header { display:flex; align-items:center; gap:12px; padding:22px 26px 6px; }
-      header img { width:40px; height:40px; object-fit:contain; }
-      header h1 { margin:0; font-size:19px; letter-spacing:-0.02em; }
-      header p { margin:2px 0 0; color:var(--muted); font-size:12.5px; }
-      main { padding:10px 26px 16px; }
-      section { background:#fff; border-radius:16px; padding:16px 18px; margin-top:12px; box-shadow:0 0 0 1px var(--line); }
-      h2 { margin:0 0 10px; font-size:12px; letter-spacing:0.14em; color:var(--blue); text-transform:uppercase; }
-      label.row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:7px 0; font-size:13.5px; }
-      label.field { display:block; font-size:12.5px; color:var(--muted); margin:8px 0 0; }
-      input[type=text], select { width:100%; margin-top:4px; padding:9px 11px; border-radius:10px; border:1px solid var(--line); font:inherit; font-size:13.5px; color:var(--ink); background:#fff; }
-      input[type=range] { width:160px; accent-color:var(--blue); }
-      input[type=checkbox] { width:18px; height:18px; accent-color:var(--blue); }
-      .account { display:flex; align-items:center; justify-content:space-between; gap:12px; font-size:13.5px; }
-      .account small { display:block; color:var(--muted); }
-      button { white-space:nowrap; border:0; border-radius:999px; padding:9px 16px; font:inherit; font-size:13px; font-weight:700; cursor:pointer; background:var(--blue); color:#fff; }
-      button.ghost { background:#eef2ff; color:#1d4ed8; }
-      footer { position:sticky; bottom:0; display:flex; align-items:center; justify-content:space-between; padding:14px 26px; background:rgba(244,247,255,0.96); border-top:1px solid var(--line); }
-      #msg { font-size:12.5px; color:var(--muted); }
-      .avatars { display:block; }
-      .av-group { margin:4px 0 14px; }
-      .av-group:last-child { margin-bottom:0; }
-      .av-group h3 { margin:0 0 8px; font-size:12px; font-weight:700; color:var(--muted); }
-      .av-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
-      .av { position:relative; border:0; padding:0; border-radius:14px; background:#f1f5ff; box-shadow:0 0 0 1px var(--line); cursor:pointer; overflow:hidden; text-align:left; color:var(--ink); font:inherit; white-space:normal; }
-      .av:hover { box-shadow:0 0 0 2px #93c5fd; }
-      .av.selected { box-shadow:0 0 0 2px var(--blue); }
-      .av .img { position:relative; aspect-ratio:4/5; overflow:hidden; display:flex; align-items:center; justify-content:center; background:linear-gradient(180deg,#f8fbff,#dfe9ff); }
-      .av .img img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
-      .av .img span { font-size:30px; font-weight:800; color:#93a8d8; }
-      .av .meta { padding:6px 8px 8px; }
-      .av .name { display:block; font-size:12.5px; font-weight:700; }
-      .av .sub { display:block; font-size:11px; color:var(--muted); }
-      .av .badge { position:absolute; top:6px; left:6px; font-size:10px; font-weight:800; letter-spacing:.06em; padding:2px 6px; border-radius:999px; background:rgba(255,255,255,.92); color:#1d4ed8; }
-      .av .bar { position:absolute; left:0; bottom:0; height:3px; background:var(--blue); width:0; transition:width .2s; }
-      .av.busy { cursor:progress; opacity:.85; }
-      .hint { font-size:12px; color:var(--muted); margin:6px 0 0; line-height:1.5; }
+      :root {
+        --blue: #2563eb;
+        --blue-soft: #eef3ff;
+        --ink: #0f172a;
+        --muted: #64748b;
+        --line: #e3e8f2;
+        --ok: #15803d;
+        --bad: #b91c1c;
+        font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body { margin: 0; background: #fff; color: var(--ink); font-size: 13.5px; }
+      .app { display: grid; grid-template-columns: 210px 1fr; height: 100%; }
+
+      aside { background: #f5f8ff; border-right: 1px solid var(--line); display: flex; flex-direction: column; padding: 20px 12px 14px; }
+      .brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 18px; }
+      .brand img { width: 34px; height: 34px; object-fit: contain; }
+      .brand b { display: block; font-size: 14.5px; letter-spacing: -0.01em; }
+      .brand small { color: var(--muted); font-size: 11.5px; }
+      nav button { display: block; width: 100%; text-align: left; border: 0; background: none; font: inherit; font-size: 13.5px; color: #334155; padding: 9px 12px; border-radius: 10px; cursor: pointer; }
+      nav button:hover { background: #e9efff; }
+      nav button.on { background: #fff; color: var(--blue); font-weight: 700; box-shadow: 0 0 0 1px var(--line); }
+      .who { margin-top: auto; padding: 12px 8px 0; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); line-height: 1.45; }
+      .who b { color: var(--ink); display: block; font-size: 12.5px; }
+
+      main { overflow-y: auto; padding: 26px 34px 60px; }
+      .tab { display: none; max-width: 640px; }
+      .tab.on { display: block; }
+      h1 { margin: 0; font-size: 21px; letter-spacing: -0.02em; }
+      .lead { margin: 4px 0 18px; color: var(--muted); line-height: 1.5; }
+      h2 { margin: 26px 0 4px; font-size: 13px; font-weight: 700; }
+      h2 + .hint { margin-top: 0; }
+      .group { border-top: 1px solid var(--line); }
+      .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+      .row > span { flex: 1; }
+      .row small, .hint { display: block; color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: 2px; }
+      .hint { margin: 8px 0 0; }
+      .field { display: block; margin-top: 12px; }
+      .field > span { display: block; font-size: 12.5px; color: #334155; margin-bottom: 5px; font-weight: 600; }
+      input[type="text"], input[type="password"], input[type="url"], select, textarea {
+        width: 100%; padding: 9px 11px; border-radius: 10px; border: 1px solid #d6dded; font: inherit; color: var(--ink); background: #fff;
+      }
+      textarea { resize: vertical; min-height: 84px; line-height: 1.45; }
+      input:focus, select:focus, textarea:focus { outline: 2px solid #bfd3ff; border-color: var(--blue); }
+      input[type="range"] { width: 180px; accent-color: var(--blue); }
+      input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--blue); flex: none; }
+      .inline { display: flex; gap: 8px; align-items: center; }
+      .inline > input, .inline > select { flex: 1; }
+
+      button.btn { white-space: nowrap; border: 0; border-radius: 999px; padding: 8px 15px; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; background: var(--blue); color: #fff; }
+      button.btn.ghost { background: var(--blue-soft); color: #1d4ed8; }
+      button.btn.danger { background: #fdecec; color: var(--bad); }
+      button.btn:disabled { opacity: 0.55; cursor: progress; }
+
+      .choices { border-top: 1px solid var(--line); }
+      .choice { display: flex; gap: 12px; align-items: flex-start; padding: 11px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+      .choice input { margin-top: 2px; accent-color: var(--blue); width: 16px; height: 16px; flex: none; }
+      .choice b { display: block; font-weight: 600; }
+      .choice small { display: block; color: var(--muted); font-size: 12px; margin-top: 1px; line-height: 1.45; }
+      .choice .tag { display: inline-block; margin-left: 6px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.04em; color: #1d4ed8; background: var(--blue-soft); padding: 1px 7px; border-radius: 999px; vertical-align: 1px; }
+      .detail { margin: 4px 0 0; padding: 4px 0 4px 16px; border-left: 2px solid #cfdcff; }
+
+      .result { margin-top: 8px; font-size: 12.5px; line-height: 1.5; }
+      .result.ok { color: var(--ok); }
+      .result.bad { color: var(--bad); }
+      .keystate { font-size: 12px; color: var(--muted); margin-top: 5px; }
+      .keystate.set { color: var(--ok); }
+
+      .avatars .av-group { margin: 14px 0 4px; }
+      .avatars h3 { margin: 0 0 8px; font-size: 12px; font-weight: 700; color: var(--muted); }
+      .av-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+      .av { position: relative; border: 0; padding: 0; border-radius: 14px; background: #f1f5ff; box-shadow: 0 0 0 1px var(--line); cursor: pointer; overflow: hidden; text-align: left; color: var(--ink); font: inherit; }
+      .av:hover { box-shadow: 0 0 0 2px #93c5fd; }
+      .av.selected { box-shadow: 0 0 0 2px var(--blue); }
+      .av .img { position: relative; aspect-ratio: 4/5; overflow: hidden; background: linear-gradient(180deg, #f8fbff, #dfe9ff); display: flex; align-items: center; justify-content: center; }
+      .av .img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center top; }
+      .av .img span { font-size: 30px; font-weight: 800; color: #93a8d8; }
+      .av .meta { padding: 6px 8px 8px; }
+      .av .name { display: block; font-size: 12.5px; font-weight: 700; }
+      .av .sub { display: block; font-size: 11px; color: var(--muted); }
+      .av .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--blue); width: 0; transition: width 0.2s; }
+      .av.busy { cursor: progress; opacity: 0.85; }
+
+      .folders { border-top: 1px solid var(--line); }
+      .folder { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
+      .folder .path { flex: 1; min-width: 0; }
+      .folder .path b { display: block; }
+      .folder .path small { display: block; color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .folder select { width: auto; }
+      .empty { color: var(--muted); padding: 14px 0; border-bottom: 1px solid var(--line); }
+      .flow { margin: 8px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+      .flow li { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+      .flow li span:last-child { color: #334155; font-weight: 600; text-align: right; }
+      code { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12px; background: #f1f5f9; padding: 1px 5px; border-radius: 5px; }
+
+      #toast { position: fixed; right: 22px; bottom: 18px; background: var(--ink); color: #fff; font-size: 12.5px; padding: 8px 14px; border-radius: 999px; opacity: 0; transform: translateY(6px); transition: 0.2s; pointer-events: none; }
+      #toast.on { opacity: 1; transform: none; }
     </style>
   </head>
   <body>
-    <header>
-      <img src="../../../assets/app-icon.png" alt="" />
-      <div>
-        <h1>Pengaturan Conversia</h1>
-        <p id="version"></p>
-      </div>
-    </header>
-    <main>
-      <section>
-        <h2>Akun</h2>
-        <div class="account">
-          <div><span id="acct-name">Belum masuk</span><small id="acct-email">Masuk untuk ngobrol bebas dan perintah suara.</small></div>
-          <button id="acct-btn" type="button">Masuk dengan Google</button>
+    <div class="app">
+      <aside>
+        <div class="brand">
+          <img src="../../../assets/app-icon.png" alt="" />
+          <div><b>Conversia</b><small id="version"></small></div>
         </div>
-      </section>
+        <nav id="nav">
+          <button data-tab="avatar" class="on">Avatar</button>
+          <button data-tab="suara">Suara</button>
+          <button data-tab="otak">Otak AI</button>
+          <button data-tab="karakter">Kepribadian</button>
+          <button data-tab="agent">Agent & kemampuan</button>
+          <button data-tab="folder">Folder</button>
+          <button data-tab="privasi">Privasi</button>
+          <button data-tab="akun">Akun & aplikasi</button>
+        </nav>
+        <div class="who" id="who"></div>
+      </aside>
 
-      <section>
-        <h2>Pilih avatar</h2>
-        <div id="avatars" class="avatars"></div>
-        <p class="hint" id="avatar-hint">Mao sudah terpasang. Avatar lain diunduh sekali saat dipilih, lalu bisa dipakai offline. Kamu juga bisa ganti lewat klik kanan avatar, atau bilang "ganti jadi Ice Girl".</p>
-      </section>
+      <main>
+        <!-- ============================================================ Avatar -->
+        <section class="tab on" id="tab-avatar">
+          <h1>Avatar</h1>
+          <p class="lead">Pilih teman yang tinggal di layarmu. Mao sudah terpasang; avatar lain diunduh sekali saat dipilih, lalu bisa dipakai offline.</p>
+          <div id="avatars" class="avatars"></div>
+          <p class="hint" id="avatar-hint">Bisa juga lewat klik kanan avatar, atau bilang "ganti jadi Ice Girl".</p>
 
-      <section>
-        <h2>Suara</h2>
-        <label class="row">Avatar membacakan jawaban <input id="voiceReplies" type="checkbox" /></label>
-        <label class="row">Pakai suara Conversia (lebih natural) <input id="cloudVoice" type="checkbox" /></label>
-        <label class="field">Gaya suara
-          <select id="voiceStyle">
-            <option value="cute">Cewek lucu</option>
-            <option value="natural">Natural</option>
-          </select>
-        </label>
-        <label class="field">Suara Conversia
-          <select id="voiceName">
-            <option value="nova">Nova (ceria)</option>
-            <option value="shimmer">Shimmer (lembut)</option>
-            <option value="coral">Coral (hangat)</option>
-          </select>
-        </label>
-        <label class="field">Bahasa ucapan
-          <select id="language">
-            <option value="id">Bahasa Indonesia</option>
-            <option value="en">English</option>
-          </select>
-        </label>
-      </section>
+          <h2>Tampilan</h2>
+          <div class="group">
+            <label class="row"><span>Ukuran avatar</span><input data-k="avatarScale" type="range" min="0.6" max="1.6" step="0.1" /></label>
+            <label class="row"><span>Mata mengikuti kursor<small>Avatar melirik ke arah mouse di mana pun di layar.</small></span><input data-k="followCursor" type="checkbox" /></label>
+            <label class="row"><span>Kunci posisi<small>Avatar tidak ikut tergeser saat diklik dan ditarik.</small></span><input data-k="lockPosition" type="checkbox" /></label>
+          </div>
+        </section>
 
-      <section>
-        <h2>Avatar</h2>
-        <label class="row">Ukuran avatar <input id="avatarScale" type="range" min="0.6" max="1.6" step="0.1" /></label>
-        <label class="field">Tombol pintas untuk bicara
-          <input id="hotkey" type="text" placeholder="CommandOrControl+Shift+Space" />
-        </label>
-        <label class="row">Jalankan saat Windows mulai <input id="launchAtStartup" type="checkbox" /></label>
-      </section>
+        <!-- ============================================================= Suara -->
+        <section class="tab" id="tab-suara">
+          <h1>Suara</h1>
+          <p class="lead">Pilih suara avatar dan cara ia mendengarmu. Penyedia selain Conversia dipanggil langsung dari laptop ini dengan API key kamu sendiri.</p>
+          <div class="group">
+            <label class="row"><span>Avatar membacakan jawaban</span><input data-k="voiceReplies" type="checkbox" /></label>
+          </div>
 
-      <section>
-        <h2>Server</h2>
-        <label class="field">Alamat backend Conversia <input id="backendUrl" type="text" /></label>
-        <label class="field">Sumber file avatar <input id="frontendUrl" type="text" /></label>
-        <p class="hint">Ubah ini untuk memakai server produksi. Setelah mengganti backend, masuk ulang dengan Google.</p>
-      </section>
-    </main>
-    <footer>
-      <span id="msg"></span>
-      <button id="save" type="button">Simpan</button>
-    </footer>
+          <h2>Suara avatar</h2>
+          <div class="choices" id="tts-choices"></div>
+          <div id="tts-detail" class="detail"></div>
+          <div class="group" style="margin-top: 14px">
+            <label class="row"><span>Kecepatan bicara</span><input data-k="speechRate" type="range" min="0.8" max="1.3" step="0.05" /></label>
+            <label class="row"><span>Volume suara avatar</span><input data-k="voiceVolume" type="range" min="0.2" max="1" step="0.05" /></label>
+          </div>
+          <div class="inline" style="margin-top: 12px">
+            <button class="btn ghost" id="tts-test" type="button">Tes suara</button>
+            <span class="result" id="tts-result"></span>
+          </div>
+
+          <h2>Pengenal suara (saat kamu bicara)</h2>
+          <div class="choices" id="stt-choices"></div>
+          <p class="hint" id="stt-hint"></p>
+          <label class="field"><span>Bahasa ucapan</span>
+            <select data-k="language">
+              <option value="id">Bahasa Indonesia</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+        </section>
+
+        <!-- =========================================================== Otak AI -->
+        <section class="tab" id="tab-otak">
+          <h1>Otak AI</h1>
+          <p class="lead">Model bahasa yang memahami permintaanmu dan memutuskan apa yang dikerjakan. Bisa di cloud, atau lokal di laptop ini supaya obrolan tidak keluar dari PC.</p>
+          <div class="choices" id="llm-choices"></div>
+          <div id="llm-detail" class="detail"></div>
+          <h2>Cadangan</h2>
+          <div class="group">
+            <label class="row"><span>Pakai Conversia Cloud kalau otak pilihan gagal<small>Misalnya saat Ollama belum jalan atau kuota API habis. Butuh login.</small></span><input data-k="llmFallback" type="checkbox" /></label>
+          </div>
+          <p class="hint">Perintah sederhana seperti "kecilin suara" atau "buka notepad" selalu dikerjakan langsung di laptop, tanpa otak AI.</p>
+        </section>
+
+        <!-- ======================================================= Kepribadian -->
+        <section class="tab" id="tab-karakter">
+          <h1>Kepribadian</h1>
+          <p class="lead">Atur cara avatar bicara. Pengaturan ini ikut ke web app Conversia kalau kamu masuk dengan akun yang sama.</p>
+          <label class="field"><span>Nama avatar</span><input data-k="assistantName" type="text" maxlength="40" placeholder="Kosongkan untuk memakai nama karakter" /></label>
+          <label class="field"><span>Panggilan untukmu</span><input data-k="userNickname" type="text" maxlength="40" placeholder="Misalnya Kak Dina, Bos, atau kosongkan" /></label>
+          <h2>Gaya bicara</h2>
+          <div class="choices" id="persona-choices"></div>
+          <label class="field" id="persona-custom"><span>Tulis kepribadiannya sendiri</span>
+            <textarea data-k="customPersona" maxlength="600" placeholder="Contoh: Asisten yang santai dan suka bercanda, memanggil dirinya 'gue' dan aku 'lu', tapi tetap sopan."></textarea>
+          </label>
+        </section>
+
+        <!-- ============================================================= Agent -->
+        <section class="tab" id="tab-agent">
+          <h1>Agent & kemampuan</h1>
+          <p class="lead">Mode agent membuat avatar bisa mengerjakan tugas beberapa langkah, misalnya "cari file laporan di Dokumen lalu ringkas isinya". Semua aksi berjalan di laptop ini.</p>
+          <div class="group">
+            <label class="row"><span>Mode agent (tugas beberapa langkah)</span><input data-k="agentEnabled" type="checkbox" /></label>
+            <label class="row"><span>Batas langkah per permintaan<small id="steps-label"></small></span><input data-k="agentMaxSteps" type="range" min="1" max="12" step="1" /></label>
+            <label class="row"><span>Tanya dulu untuk aksi berisiko<small>Mematikan atau me-restart PC, dan menimpa file.</small></span><input data-k="confirmRisky" type="checkbox" /></label>
+          </div>
+          <h2>Yang boleh dikerjakan avatar</h2>
+          <div class="group" id="caps"></div>
+        </section>
+
+        <!-- ============================================================ Folder -->
+        <section class="tab" id="tab-folder">
+          <h1>Folder</h1>
+          <p class="lead">Bagikan folder supaya avatar bisa mencari, membaca, dan menulis file di sana. Ia tidak bisa melihat folder lain. "Baca saja" berarti ia hanya bisa melihat dan membaca.</p>
+          <div class="folders" id="folders"></div>
+          <div class="inline" style="margin-top: 14px">
+            <button class="btn" id="add-read" type="button">Tambah folder (baca saja)</button>
+            <button class="btn ghost" id="add-write" type="button">Tambah folder (boleh diubah)</button>
+          </div>
+          <p class="hint">Coba bilang: "file apa aja di folder Dokumen", "cari file proposal", "baca catatan.txt lalu ringkas", atau "simpan daftar belanja ke belanja.txt". Avatar baru bisa membaca file teks (txt, md, csv, json, kode).</p>
+        </section>
+
+        <!-- =========================================================== Privasi -->
+        <section class="tab" id="tab-privasi">
+          <h1>Privasi</h1>
+          <p class="lead">Ke mana data kamu pergi dengan pengaturan sekarang:</p>
+          <ul class="flow" id="flow"></ul>
+          <p class="hint">API key disimpan terenkripsi di laptop ini (Windows) dan tidak pernah dikirim ke server Conversia atau ke web app.</p>
+          <h2>Riwayat obrolan</h2>
+          <label class="field"><span>Ingat obrolan selama</span>
+            <select data-k="historyDays" data-num="1">
+              <option value="0">Tidak disimpan (lupa saat aplikasi ditutup)</option>
+              <option value="1">1 hari</option>
+              <option value="7">7 hari</option>
+              <option value="30">30 hari</option>
+            </select>
+          </label>
+          <p class="hint">Hanya 16 pesan terakhir yang diingat, di laptop ini saja.</p>
+          <div class="inline" style="margin-top: 12px">
+            <button class="btn ghost" id="clear-history" type="button">Hapus riwayat obrolan</button>
+            <button class="btn danger" id="reset-all" type="button">Kembalikan semua pengaturan</button>
+          </div>
+          <p class="result" id="privacy-result"></p>
+        </section>
+
+        <!-- ============================================================== Akun -->
+        <section class="tab" id="tab-akun">
+          <h1>Akun & aplikasi</h1>
+          <div class="group">
+            <div class="row"><span id="acct"><b>Belum masuk</b><small>Masuk untuk Conversia Cloud dan pengaturan yang sama dengan web app.</small></span><button class="btn" id="acct-btn" type="button">Masuk dengan Google</button></div>
+          </div>
+          <p class="hint">Yang ikut ke web app: avatar, bahasa, suara Conversia, dan kepribadian. Yang hanya di laptop ini: API key, folder, otak AI, ukuran dan posisi avatar.</p>
+          <h2>Aplikasi</h2>
+          <label class="field"><span>Tombol pintas untuk bicara</span><input data-k="hotkey" type="text" placeholder="CommandOrControl+Shift+Space" /></label>
+          <p class="hint" id="hotkey-hint"></p>
+          <div class="group" style="margin-top: 10px">
+            <label class="row"><span>Jalankan saat Windows mulai</span><input data-k="launchAtStartup" type="checkbox" /></label>
+          </div>
+          <h2>Server</h2>
+          <label class="field"><span>Alamat backend Conversia</span><input data-k="backendUrl" type="url" /></label>
+          <label class="field"><span>Sumber file avatar</span><input data-k="frontendUrl" type="url" /></label>
+          <p class="hint">Hanya untuk pengembang. Setelah mengganti backend, masuk ulang dengan Google.</p>
+        </section>
+      </main>
+    </div>
+    <div id="toast"></div>
     <script src="settings.js"></script>
   </body>
 </html>

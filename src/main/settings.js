@@ -1,4 +1,9 @@
 // Persistent user settings, stored in %APPDATA%/Conversia/settings.json.
+//
+// Every setting has a default that works without any setup (BUILT_IN). The
+// file carries configVersion: when a new version adds settings, the defaults
+// fill them in and older values are migrated, never lost.
+// API keys are NOT stored here: see secrets.js.
 const fs = require("fs");
 const path = require("path");
 const { app } = require("electron");
@@ -13,23 +18,82 @@ function readJson(file) {
   }
 }
 
-const CONFIG_VERSION = 2;
+const CONFIG_VERSION = 3;
+
+/** Options the settings window offers; also used to validate saved values. */
+const OPTIONS = {
+  sttProvider: ["conversia", "elevenlabs", "openai"],
+  ttsProvider: ["conversia", "elevenlabs", "fishaudio", "openai", "windows"],
+  llmProvider: ["conversia", "openai", "anthropic", "gemini", "openrouter", "ollama", "lmstudio", "custom"],
+  personality: ["ceria", "kalem", "profesional", "custom"],
+  voiceStyle: ["cute", "natural"],
+  voiceName: ["nova", "shimmer", "coral"],
+  openaiVoice: ["nova", "shimmer", "coral", "alloy", "sage", "ballad"],
+  historyDays: [0, 1, 7, 30],
+};
+
+const DEFAULT_MODELS = {
+  conversia: "",
+  openai: "gpt-4o-mini",
+  anthropic: "claude-haiku-5-5",
+  gemini: "gemini-2.5-flash",
+  openrouter: "openai/gpt-4o-mini",
+  ollama: "qwen2.5:7b",
+  lmstudio: "",
+  custom: "",
+};
+
+const DEFAULT_CAPABILITIES = { pc: true, media: true, web: true, apps: true, files: true, power: true };
 
 const BUILT_IN = {
   configVersion: CONFIG_VERSION,
+  // ---- server & account
   backendUrl: "https://api.conversia.digital",
-  frontendUrl: "https://app.conversia.digital",
-  assetsUrl: "https://app.conversia.digital", // where avatar files are downloaded from
-  voiceReplies: true, // speak replies aloud
-  cloudVoice: true, // use Conversia TTS; off = Windows voices
-  language: "id", // speech recognition hint
-  voiceStyle: "cute", // "cute" (cewek lucu) | "natural"
-  voiceName: "nova", // Conversia cloud voice: nova | shimmer | coral
-  avatarScale: 1,
+  frontendUrl: "https://app.conversia.digital", // where avatar files are downloaded from
+  assetsUrl: "https://app.conversia.digital",
+  // ---- avatar
   avatarId: "mao_pro",
-  launchAtStartup: false,
-  hotkey: "CommandOrControl+Shift+Space",
+  avatarScale: 1,
+  followCursor: true,
+  lockPosition: false,
   companionBounds: null,
+  // ---- voice: listening (speech-to-text)
+  sttProvider: "conversia",
+  language: "id", // speech recognition hint and reply language
+  hotkey: "CommandOrControl+Shift+Space",
+  // ---- voice: speaking (text-to-speech)
+  voiceReplies: true, // speak replies aloud
+  ttsProvider: "conversia",
+  cloudVoice: true, // false = Windows voices (kept in step with ttsProvider; synced to the web)
+  voiceStyle: "cute", // Conversia voice: "cute" (cewek lucu) | "natural"
+  voiceName: "nova", // Conversia voice: nova | shimmer | coral
+  elevenVoiceId: "", // empty = first voice of the account
+  elevenModel: "eleven_flash_v2_5",
+  fishVoiceId: "", // Fish Audio reference_id; empty = default voice
+  fishModel: "s1",
+  openaiVoice: "nova",
+  speechRate: 1, // 0.8 .. 1.3
+  voiceVolume: 0.9, // 0.2 .. 1
+  // ---- brain (LLM)
+  llmProvider: "conversia",
+  llmModels: { ...DEFAULT_MODELS },
+  llmBaseUrls: { ollama: "http://localhost:11434", lmstudio: "http://localhost:1234", custom: "" },
+  llmFallback: true, // when another provider fails, use Conversia (if signed in)
+  personality: "ceria",
+  customPersona: "",
+  assistantName: "", // empty = the avatar's name
+  userNickname: "", // what the avatar calls the user; empty = account name
+  // ---- agent
+  agentEnabled: true, // multi-step tasks
+  agentMaxSteps: 6,
+  confirmRisky: true, // ask before power actions and overwriting files
+  capabilities: { ...DEFAULT_CAPABILITIES },
+  // ---- local folders the avatar may use: [{ path, mode: "read" | "write" }]
+  folders: [],
+  // ---- privacy
+  historyDays: 7, // keep the conversation for N days (0 = forget on restart)
+  // ---- app
+  launchAtStartup: false,
   firstRunDone: false,
   sharedUpdatedAt: null, // server time of the last synced shared settings (sync.js)
   sharedDirty: false, // shared settings changed while they could not be uploaded
@@ -51,33 +115,98 @@ function cleanUrl(u, fallback) {
   }
 }
 
+const oneOf = (key, v, fallback) => (OPTIONS[key].includes(v) ? v : fallback);
+const num = (v, lo, hi, d) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
+};
+const text = (v, max) => String(v ?? "").slice(0, max);
+
 // Version 1 defaulted to localhost:5555/5173, which on many PCs is another
 // app (e.g. a different Vite project). Move those users to production.
 const OLD_LOCAL = { backendUrl: "http://localhost:5555", frontendUrl: "http://localhost:5173" };
 
+function migrate(saved) {
+  const v = saved.configVersion || 1;
+  if (v < 2) {
+    for (const k of Object.keys(OLD_LOCAL)) if (saved[k] === OLD_LOCAL[k]) delete saved[k];
+  }
+  if (v < 3) {
+    // 1.x had one switch for the voice: "Pakai suara Conversia".
+    if (saved.cloudVoice === false) saved.ttsProvider = "windows";
+  }
+  saved.configVersion = CONFIG_VERSION;
+  return saved;
+}
+
+function validate(next, cur) {
+  next.backendUrl = cleanUrl(next.backendUrl, cur.backendUrl);
+  next.frontendUrl = cleanUrl(next.frontendUrl, cur.frontendUrl);
+  next.assetsUrl = cleanUrl(next.assetsUrl, cur.assetsUrl);
+  next.avatarScale = num(next.avatarScale, 0.5, 2, 1);
+  next.language = /^[a-z]{2}$/.test(next.language) ? next.language : "id";
+  for (const key of ["sttProvider", "ttsProvider", "llmProvider", "personality", "voiceStyle", "voiceName", "openaiVoice"]) {
+    next[key] = oneOf(key, next[key], BUILT_IN[key]);
+  }
+  next.historyDays = oneOf("historyDays", Number(next.historyDays), BUILT_IN.historyDays);
+  next.cloudVoice = next.ttsProvider !== "windows";
+  next.speechRate = num(next.speechRate, 0.8, 1.3, 1);
+  next.voiceVolume = num(next.voiceVolume, 0.2, 1, 0.9);
+  next.agentMaxSteps = Math.round(num(next.agentMaxSteps, 1, 12, 6));
+  for (const k of ["followCursor", "lockPosition", "voiceReplies", "llmFallback", "agentEnabled", "confirmRisky", "launchAtStartup"]) {
+    next[k] = !!next[k];
+  }
+  next.elevenVoiceId = text(next.elevenVoiceId, 64).trim();
+  next.elevenModel = text(next.elevenModel, 64).trim() || BUILT_IN.elevenModel;
+  next.fishVoiceId = text(next.fishVoiceId, 64).trim();
+  next.fishModel = text(next.fishModel, 32).trim() || BUILT_IN.fishModel;
+  next.customPersona = text(next.customPersona, 600);
+  next.assistantName = text(next.assistantName, 40).trim();
+  next.userNickname = text(next.userNickname, 40).trim();
+  next.llmModels = Object.fromEntries(
+    Object.keys(DEFAULT_MODELS).map((p) => [p, text(next.llmModels?.[p] ?? DEFAULT_MODELS[p], 120).trim()]),
+  );
+  next.llmBaseUrls = Object.fromEntries(
+    Object.entries(BUILT_IN.llmBaseUrls).map(([p, d]) => {
+      const raw = next.llmBaseUrls?.[p];
+      return [p, raw === "" && p === "custom" ? "" : cleanUrl(raw ?? d, d)];
+    }),
+  );
+  next.capabilities = Object.fromEntries(Object.keys(DEFAULT_CAPABILITIES).map((k) => [k, next.capabilities?.[k] !== false]));
+  next.folders = (Array.isArray(next.folders) ? next.folders : [])
+    .filter((f) => f && typeof f.path === "string" && path.isAbsolute(f.path))
+    .slice(0, 20)
+    .map((f) => ({ path: path.normalize(f.path), mode: f.mode === "write" ? "write" : "read" }));
+  return next;
+}
+
 function get() {
   if (!cache) {
     const defaults = { ...BUILT_IN, ...readJson(defaultsFile) };
-    const saved = readJson(file());
-    if ((saved.configVersion || 1) < CONFIG_VERSION) {
-      for (const k of Object.keys(OLD_LOCAL)) if (saved[k] === OLD_LOCAL[k]) delete saved[k];
-      saved.configVersion = CONFIG_VERSION;
-    }
-    cache = { ...defaults, ...saved };
+    const saved = migrate(readJson(file()));
+    const merged = { ...defaults, ...saved };
+    // Nested objects: keep defaults for keys added later.
+    merged.llmModels = { ...defaults.llmModels, ...(saved.llmModels || {}) };
+    merged.llmBaseUrls = { ...defaults.llmBaseUrls, ...(saved.llmBaseUrls || {}) };
+    merged.capabilities = { ...defaults.capabilities, ...(saved.capabilities || {}) };
+    cache = validate(merged, defaults);
   }
   return cache;
 }
 
 function set(patch) {
   const cur = get();
-  const next = { ...cur, ...patch };
-  next.backendUrl = cleanUrl(next.backendUrl, cur.backendUrl);
-  next.frontendUrl = cleanUrl(next.frontendUrl, cur.frontendUrl);
-  next.assetsUrl = cleanUrl(next.assetsUrl, cur.assetsUrl);
-  next.avatarScale = Math.min(2, Math.max(0.5, Number(next.avatarScale) || 1));
-  next.language = /^[a-z]{2}$/.test(next.language) ? next.language : "id";
-  next.voiceStyle = next.voiceStyle === "natural" ? "natural" : "cute";
-  next.voiceName = ["nova", "shimmer", "coral"].includes(next.voiceName) ? next.voiceName : "nova";
+  const merged = { ...cur, ...patch };
+  for (const k of ["llmModels", "llmBaseUrls", "capabilities"]) {
+    if (patch[k] && typeof patch[k] === "object") merged[k] = { ...cur[k], ...patch[k] };
+  }
+  const next = validate(merged, cur);
+  // cloudVoice from the web app: turning the Conversia voice off picks Windows.
+  if ("cloudVoice" in patch && !("ttsProvider" in patch)) {
+    if (patch.cloudVoice === false) next.ttsProvider = "windows";
+    else if (cur.ttsProvider === "windows") next.ttsProvider = "conversia";
+    next.cloudVoice = next.ttsProvider !== "windows";
+  }
   cache = next;
   try {
     fs.mkdirSync(path.dirname(file()), { recursive: true });
@@ -88,4 +217,16 @@ function set(patch) {
   return next;
 }
 
-module.exports = { get, set };
+/** Puts every setting back to its default, keeping the window position and the first-run flag. */
+function reset() {
+  const cur = get();
+  cache = null;
+  try {
+    fs.rmSync(file(), { force: true });
+  } catch {
+    /* ignore */
+  }
+  return set({ companionBounds: cur.companionBounds, firstRunDone: cur.firstRunDone });
+}
+
+module.exports = { get, set, reset, OPTIONS, DEFAULT_MODELS, BUILT_IN };

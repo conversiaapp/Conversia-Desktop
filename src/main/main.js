@@ -36,6 +36,9 @@ const assistant = require("./assistant");
 const skills = require("./skills");
 const avatars = require("./avatars");
 const sync = require("./sync");
+const secrets = require("./secrets");
+const voice = require("./providers/voice");
+const llm = require("./providers/llm");
 
 const ROOT = path.join(__dirname, "..", "..");
 const SCHEME = "conversia-app";
@@ -192,6 +195,21 @@ function showCompanion(focus = false) {
   refreshTray();
 }
 
+/** What the companion needs to know about voice and behaviour. */
+function companionVoice(s = settings.get()) {
+  return {
+    voiceReplies: s.voiceReplies,
+    speakCloud: s.ttsProvider !== "windows",
+    listenNeedsLogin: s.sttProvider === "conversia",
+    voiceStyle: s.voiceStyle,
+    speechRate: s.speechRate,
+    voiceVolume: s.voiceVolume,
+    followCursor: s.followCursor,
+    lockPosition: s.lockPosition,
+    language: s.language,
+  };
+}
+
 function sendToCompanion(channel, payload) {
   if (companion && !companion.isDestroyed()) companion.webContents.send(channel, payload);
 }
@@ -204,9 +222,11 @@ function openSettings() {
     return;
   }
   settingsWin = new BrowserWindow({
-    width: 600,
-    height: 780,
-    resizable: false,
+    width: 900,
+    height: 720,
+    minWidth: 760,
+    minHeight: 560,
+    resizable: true,
     minimizable: false,
     maximizable: false,
     title: "Pengaturan Conversia",
@@ -291,7 +311,7 @@ async function applyRemoteSettings(changed) {
   const { avatarId, ...rest } = changed;
   if (Object.keys(rest).length) {
     const next = settings.set(rest);
-    sendToCompanion("companion:settings", { voiceReplies: next.voiceReplies, cloudVoice: next.cloudVoice, voiceStyle: next.voiceStyle, language: next.language });
+    sendToCompanion("companion:settings", companionVoice(next));
   }
   if (avatarId && avatars.byId(avatarId)) await selectAvatar(avatarId, { announce: false });
   refreshTray();
@@ -440,21 +460,19 @@ function setupIpc() {
 
   ipcMain.handle("voice:stt", async (e, bytes, mime) => {
     if (!fromCompanion(e)) return { error: "forbidden" };
-    if (!auth.getState().loggedIn) return { error: "not_logged_in" };
+    if (voice.sttNeedsLogin() && !auth.getState().loggedIn) return { error: "not_logged_in" };
     try {
-      const text = await api.stt(Buffer.from(bytes), mime, settings.get().language);
+      const text = await voice.transcribe(Buffer.from(bytes), mime);
       return { text };
     } catch (err) {
-      return { error: err.message || "failed" };
+      return { error: err.code || err.message || "failed" };
     }
   });
 
   ipcMain.handle("voice:tts", async (e, text) => {
     if (!fromCompanion(e)) return null;
-    const s = settings.get();
-    if (!s.voiceReplies || !s.cloudVoice || !auth.getState().loggedIn) return null;
     try {
-      return await api.tts(String(text || "").slice(0, 1200), s.voiceStyle, s.voiceName);
+      return await voice.speak(String(text || "").slice(0, 1200));
     } catch {
       return null;
     }
@@ -465,10 +483,7 @@ function setupIpc() {
     const s = settings.get();
     return {
       auth: auth.getState(),
-      voiceReplies: s.voiceReplies,
-      cloudVoice: s.cloudVoice,
-      voiceStyle: s.voiceStyle,
-      language: s.language,
+      voice: companionVoice(s),
       avatar: avatars.definition(),
       hotkey: registeredHotkey,
       firstRun: !s.firstRunDone,
@@ -526,23 +541,40 @@ function setupIpc() {
 
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) return null;
-    return { settings: settings.get(), auth: auth.getState(), version: app.getVersion(), skills: skills.names };
+    return {
+      settings: settings.get(),
+      auth: auth.getState(),
+      version: app.getVersion(),
+      skills: skills.names,
+      options: settings.OPTIONS,
+      defaultModels: settings.DEFAULT_MODELS,
+      labels: { llm: llm.LABELS, tts: voice.TTS_LABELS, stt: voice.STT_LABELS },
+      keys: secrets.masked(),
+    };
   });
   ipcMain.handle("settings:save", (e, patch) => {
     if (!fromSettings(e) || !patch || typeof patch !== "object") return null;
-    const allowedKeys = ["backendUrl", "frontendUrl", "voiceReplies", "cloudVoice", "voiceStyle", "voiceName", "language", "avatarScale", "hotkey", "launchAtStartup"];
+    const allowedKeys = [
+      "backendUrl", "frontendUrl", "language", "avatarScale", "hotkey", "launchAtStartup", "followCursor", "lockPosition",
+      "voiceReplies", "cloudVoice", "sttProvider", "ttsProvider", "voiceStyle", "voiceName", "openaiVoice",
+      "elevenVoiceId", "elevenModel", "fishVoiceId", "fishModel", "speechRate", "voiceVolume",
+      "llmProvider", "llmModels", "llmBaseUrls", "llmFallback",
+      "personality", "customPersona", "assistantName", "userNickname",
+      "agentEnabled", "agentMaxSteps", "confirmRisky", "capabilities", "historyDays",
+    ];
     const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => allowedKeys.includes(k)));
     const before = settings.get();
     const next = settings.set(clean);
     if (next.launchAtStartup !== before.launchAtStartup) applyLaunchAtStartup(next.launchAtStartup);
     if (next.hotkey !== before.hotkey) registerHotkey();
+    if (next.historyDays !== before.historyDays) assistant.applyHistorySetting();
     if (next.avatarScale !== before.avatarScale && companion) {
       const b = companion.getBounds();
       const size = companionSize();
       companion.setBounds({ x: b.x + b.width - size.width, y: b.y + b.height - size.height, ...size });
       sendToCompanion("companion:resized");
     }
-    sendToCompanion("companion:settings", { voiceReplies: next.voiceReplies, cloudVoice: next.cloudVoice, voiceStyle: next.voiceStyle, language: next.language });
+    sendToCompanion("companion:settings", companionVoice(next));
     refreshTray();
     const sharedChanged = sync.SHARED.filter((k) => k in clean && next[k] !== before[k]);
     if (sharedChanged.length) sync.push(sync.pickShared(next));
@@ -555,6 +587,102 @@ function setupIpc() {
     return { ok: res.ok, error: res.error, list: avatars.list() };
   });
   ipcMain.on("settings:login", (e) => fromSettings(e) && startLogin());
+
+  // ---- API keys: stored encrypted on this PC, never sent to Conversia, the
+  // settings window only ever sees "••••last4".
+  ipcMain.handle("secrets:set", (e, name, value) => {
+    if (!fromSettings(e) || !secrets.NAMES.includes(name)) return null;
+    secrets.set(name, value);
+    return secrets.masked();
+  });
+
+  // ---- "Tes" buttons
+  ipcMain.handle("llm:test", async (e, provider) => {
+    if (!fromSettings(e)) return null;
+    const t0 = Date.now();
+    try {
+      if (provider === "conversia") {
+        if (!auth.getState().loggedIn) return { ok: false, error: "Masuk dulu dengan akun Conversia." };
+        const r = await api.call("/api/desktop/assistant", {
+          json: { messages: [{ role: "user", content: "Balas dengan satu kalimat pendek: halo!" }], context: {} },
+        });
+        return { ok: true, reply: r.reply, ms: Date.now() - t0 };
+      }
+      const r = await llm.chat({
+        provider,
+        system: "You are a test. Reply with one short friendly Indonesian sentence.",
+        messages: [{ role: "user", content: "Halo, kamu bisa dengar aku?" }],
+        maxTokens: 60,
+      });
+      return { ok: true, reply: r.content, ms: Date.now() - t0 };
+    } catch (err) {
+      return { ok: false, error: err.message || "Gagal", code: err.code };
+    }
+  });
+  ipcMain.handle("llm:models", async (e, provider) => {
+    if (!fromSettings(e)) return null;
+    try {
+      return { ok: true, models: (await llm.listModels(provider)).slice(0, 300) };
+    } catch (err) {
+      return { ok: false, error: err.message, code: err.code };
+    }
+  });
+  ipcMain.handle("voice:test", async (e, provider) => {
+    if (!fromSettings(e)) return null;
+    try {
+      const text = "Halo! Ini suaraku. Gimana, enak didengar?";
+      const bytes = await voice.speakWith(provider, text);
+      return { ok: true, bytes, text, local: !bytes };
+    } catch (err) {
+      return { ok: false, error: err.message, code: err.code };
+    }
+  });
+  ipcMain.handle("voice:voices", async (e, provider) => {
+    if (!fromSettings(e) || provider !== "elevenlabs") return null;
+    try {
+      return { ok: true, voices: await voice.elevenVoices() };
+    } catch (err) {
+      return { ok: false, error: err.message, code: err.code };
+    }
+  });
+
+  // ---- Folders the avatar may use
+  ipcMain.handle("folders:add", async (e, mode) => {
+    if (!fromSettings(e)) return null;
+    const r = await dialog.showOpenDialog(settingsWin, { title: "Pilih folder untuk asisten", properties: ["openDirectory"] });
+    if (r.canceled || !r.filePaths[0]) return settings.get().folders;
+    const folders = settings.get().folders.filter((f) => f.path !== r.filePaths[0]);
+    folders.push({ path: r.filePaths[0], mode: mode === "write" ? "write" : "read" });
+    return settings.set({ folders }).folders;
+  });
+  ipcMain.handle("folders:update", (e, folderPath, mode) => {
+    if (!fromSettings(e)) return null;
+    const folders = settings
+      .get()
+      .folders.map((f) => (f.path === folderPath ? { ...f, mode: mode === "write" ? "write" : "read" } : f))
+      .filter((f) => !(f.path === folderPath && mode === "remove"));
+    return settings.set({ folders }).folders;
+  });
+
+  // ---- Privacy
+  ipcMain.handle("history:clear", (e) => {
+    if (!fromSettings(e)) return null;
+    assistant.reset();
+    return true;
+  });
+  ipcMain.handle("settings:reset", (e) => {
+    if (!fromSettings(e)) return null;
+    const before = settings.get();
+    secrets.clear();
+    assistant.reset();
+    const next = settings.reset();
+    if (next.launchAtStartup !== before.launchAtStartup) applyLaunchAtStartup(next.launchAtStartup);
+    registerHotkey();
+    sendToCompanion("companion:settings", companionVoice(next));
+    if (next.avatarId !== before.avatarId) selectAvatar(next.avatarId, { announce: false });
+    refreshTray();
+    return { settings: next, keys: {} };
+  });
   ipcMain.on("settings:logout", (e) => fromSettings(e) && auth.logout());
 
 }
@@ -592,6 +720,23 @@ app.whenReady().then(() => {
       getSettingsWin: () => settingsWin,
       extra: async (log) => {
         const out = selftestArg.slice("--selftest=".length);
+        // SELFTEST_SETTINGS='{"llmProvider":"custom",...}' : settings for the asks below.
+        if (process.env.SELFTEST_SETTINGS) log("settings", JSON.stringify(settings.set(JSON.parse(process.env.SELFTEST_SETTINGS)).llmProvider));
+        // SELFTEST_SETTINGS_JS=<file> : run a script in the settings window (async, returns JSON).
+        if (process.env.SELFTEST_SETTINGS_JS && settingsWin) {
+          const code = require("fs").readFileSync(process.env.SELFTEST_SETTINGS_JS, "utf8");
+          log("settings-js", JSON.stringify(await settingsWin.webContents.executeJavaScript(code)));
+          require("fs").writeFileSync(require("path").join(out, "settings-js.png"), (await settingsWin.webContents.capturePage()).toPNG());
+        }
+        // SELFTEST_TABS=1 : capture every tab of the settings window.
+        if (process.env.SELFTEST_TABS && settingsWin) {
+          const tabs = await settingsWin.webContents.executeJavaScript("[...document.querySelectorAll('nav [data-tab]')].map((b) => b.dataset.tab)");
+          for (const t of tabs) {
+            await settingsWin.webContents.executeJavaScript(`document.querySelector('[data-tab="${t}"]').click()`);
+            await new Promise((r) => setTimeout(r, 400));
+            require("fs").writeFileSync(require("path").join(out, `settings-${t}.png`), (await settingsWin.webContents.capturePage()).toPNG());
+          }
+        }
         const r = await assistant.ask("jam berapa sekarang", skillContext());
         log("ask(jam berapa)", JSON.stringify(r));
         const v = await skills.execute("get_system_status", { topic: "all" }, skillContext());

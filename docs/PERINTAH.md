@@ -1,8 +1,9 @@
 # Daftar perintah Conversia Desktop
 
-Versi 1.1.0. Perintah bertanda ⚡ dikenali langsung di laptop (cepat, tetap jalan tanpa
-login atau internet untuk aksi lokal). Kalimat lain dikirim ke AI Conversia (butuh login),
-yang memilih aksi yang cocok.
+Versi 1.2.0. Perintah bertanda ⚡ dikenali langsung di laptop (cepat, tetap jalan tanpa
+login atau internet untuk aksi lokal). Kalimat lain dikirim ke **otak AI** yang dipilih di
+Pengaturan → Otak AI (default Conversia Cloud, butuh login; atau OpenAI, Claude, Gemini,
+OpenRouter, Ollama, LM Studio), yang memilih aksi yang cocok.
 
 Kata seperti "tolong", "dong", "ya", "coba" boleh dipakai; tanda koma dari hasil suara
 tidak masalah.
@@ -58,6 +59,25 @@ Nama yang dikenali: Fu Xuan, Ice Girl, Mao, Luna, Nova, Iris, Mia, Sophia.
 | "jam berapa", "hari apa sekarang" | Waktu & tanggal |
 | ⚡ "kunci layar", "tampilkan desktop" | Kunci / minimize semua |
 | ⚡ "sleep", "matikan komputer", "restart", "batalkan shutdown" | Selalu minta konfirmasi dulu |
+
+## 📁 Folder (butuh folder di Pengaturan → Folder)
+| Kalimat | Hasil |
+|---|---|
+| "file apa aja di folder Dokumen?" | Isi folder |
+| "cari file proposal" | Cari berdasarkan nama di semua folder yang dibagikan |
+| "baca catatan-rapat.txt lalu ringkas" | Baca file teks, lalu dijelaskan |
+| "simpan daftar belanja telur dan susu ke belanja.txt" | Tulis file (folder harus "boleh diubah") |
+| "tambahin 'beli roti' ke belanja.txt" | Tambah di akhir file |
+| "buka laporan.pdf" | Buka file dengan aplikasinya |
+
+Avatar tidak bisa melihat folder lain. Menimpa file yang sudah ada selalu ditanyakan dulu.
+
+## 🧠 Tugas beberapa langkah (mode agent)
+Otak AI bisa menjalankan aksi, melihat hasilnya, lalu lanjut (maksimal 6 langkah,
+bisa diubah di Pengaturan → Agent & kemampuan). Contoh:
+- "cari file laporan di folder Kerja, terus ringkas isinya"
+- "cek baterai, kalau di bawah 20 persen redupin layar"
+- "putar lagu santai, kecilin suara, terus pasang timer 25 menit"
 
 ## Cara bicara
 - Klik avatar, tekan tombol mic, atau **Ctrl+Shift+Spasi** (bisa diganti di Pengaturan).

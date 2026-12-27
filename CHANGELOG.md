@@ -2,6 +2,93 @@
 
 Semua perubahan penting dicatat di sini. Format: versi terbaru di atas.
 
+## 1.2.0 — 27 Desember 2026 (Fase 2)
+
+### Pengaturan baru, 8 bagian
+Jendela Pengaturan dirombak: lebih lebar, ada menu di kiri, dan **setiap perubahan
+langsung tersimpan** (tidak ada tombol Simpan lagi). Semua pengaturan punya default
+yang langsung jalan.
+
+| Bagian | Isi |
+|---|---|
+| Avatar | Pilih 8 avatar, ukuran, **mata ikut kursor**, **kunci posisi** |
+| Suara | Penyedia suara avatar dan pengenal suara, kecepatan bicara, volume, tombol **Tes suara** |
+| Otak AI | Pilih LLM cloud atau lokal, API key, model, **Tes otak AI**, cadangan ke Conversia |
+| Kepribadian | Nama avatar, panggilan untukmu, gaya bicara (Ceria, Kalem, Profesional, atau tulis sendiri) |
+| Agent & kemampuan | Mode agent, batas langkah, konfirmasi aksi berisiko, nyala/mati per kemampuan |
+| Folder | Folder yang boleh dipakai avatar, baca saja atau boleh diubah |
+| Privasi | Ringkasan ke mana data pergi, lama riwayat obrolan, hapus riwayat, kembalikan semua pengaturan |
+| Akun & aplikasi | Login, tombol pintas, jalan saat Windows mulai, alamat server |
+
+### Suara: pilih penyedianya sendiri
+- **Suara avatar**: Conversia Cloud (default), **ElevenLabs**, **Fish Audio**, **OpenAI**,
+  atau **suara Windows** (offline, gratis).
+  - ElevenLabs: pilih suara dari akunmu (tombol "Muat suara"), model Flash v2.5 /
+    Multilingual v2 / Turbo v2.5.
+  - Fish Audio: isi Reference ID suara dari fish.audio, model S1 / Speech 1.6 / 1.5.
+  - OpenAI: 6 pilihan suara.
+- **Pengenal suara** (saat kamu bicara): Conversia Cloud (default), **ElevenLabs Scribe**,
+  atau **OpenAI**. Dengan penyedia sendiri, perintah suara bisa dipakai tanpa login.
+- Kalau penyedia pilihan gagal, avatar memakai suara Conversia (saat login), lalu suara Windows.
+
+### Otak AI: cloud atau lokal
+- Pilihan: **Conversia Cloud** (default, tanpa API key), **OpenAI**, **Anthropic Claude**,
+  **Google Gemini**, **OpenRouter**, **Ollama** (lokal), **LM Studio** (lokal), atau
+  **server kustom** yang kompatibel dengan API OpenAI (vLLM, LocalAI, Groq, dll.).
+- Model default: gpt-4o-mini, claude-haiku-5-5, gemini-2.5-flash, openai/gpt-4o-mini,
+  qwen2.5:7b (Ollama). Tombol **Muat daftar** mengambil daftar model dari penyedia.
+- Dengan Ollama atau LM Studio, obrolan tidak keluar dari laptop.
+- Dengan otak AI sendiri, ngobrol bebas bisa dipakai tanpa akun Conversia.
+- **Cadangan**: kalau otak pilihan gagal (Ollama belum jalan, kuota habis), Conversia Cloud
+  menjawab (bisa dimatikan).
+
+### Agent: tugas beberapa langkah
+- Avatar bisa mengerjakan permintaan beberapa langkah: menjalankan aksi, melihat hasilnya,
+  lalu lanjut. Contoh: "cari file laporan lalu ringkas isinya".
+- Batas langkah per permintaan (default 6, bisa 1–12). Kalau otak AI mengulang aksi yang
+  sama, avatar berhenti.
+- Jalan dengan semua otak AI, termasuk Conversia Cloud.
+
+### Folder lokal
+- Bagikan folder di bagian **Folder**. Avatar bisa: melihat isi folder, mencari file
+  berdasarkan nama, membaca file teks (txt, md, csv, json, kode, ±8.000 karakter),
+  menulis atau menambah isi file teks, dan membuka file.
+- Avatar **tidak bisa** melihat folder lain. Jalur yang keluar dari folder (`..`, drive
+  lain) ditolak.
+- Folder "baca saja" tidak bisa diubah. Menimpa file selalu ditanyakan dulu (kalau
+  "Tanya dulu untuk aksi berisiko" nyala).
+
+### Kemampuan bisa dimatikan
+Media, Web, Aplikasi, Kontrol PC, Folder, dan Daya bisa dimatikan satu per satu. Yang mati
+tidak ditawarkan ke otak AI, dan kalau diminta lewat perintah cepat avatar bilang
+kemampuannya sedang dimatikan.
+
+### Kepribadian ikut ke web
+Nama avatar, panggilan, dan gaya bicara tersimpan di akun dan dipakai juga oleh web app
+(app.conversia.digital/chat/assistant).
+
+### Riwayat obrolan
+16 pesan terakhir sekarang diingat walau aplikasi ditutup, selama 7 hari (bisa: tidak
+disimpan, 1, 7, atau 30 hari). Disimpan di laptop saja (`history.json` di folder data
+aplikasi). Bisa dihapus dari Pengaturan → Privasi.
+
+### Keamanan API key
+- API key disimpan **terenkripsi dengan Windows** (`safeStorage`, file `secrets.bin`).
+- Tidak pernah dikirim ke server Conversia dan tidak ikut sinkron ke web.
+- Jendela Pengaturan hanya bisa menulis key; yang ditampilkan cuma 4 karakter terakhir.
+
+### Backend (Conversia-Backend)
+- `POST /api/desktop/assistant` menerima `tools` (daftar tool dari aplikasi),
+  `tool_rounds` (semua langkah agent), `agent: true`, dan `context.persona` /
+  `context.notes`. Jawaban berisi `agent: true`. Aplikasi lama (1.0/1.1) tetap jalan
+  seperti sebelumnya.
+- `/api/assistant/settings` menyimpan juga `personality`, `customPersona`,
+  `assistantName`, `userNickname`.
+
+### Catatan
+- Pengaturan lama otomatis dipindah ke skema baru (versi 3). Yang mematikan "suara
+  Conversia" di 1.1 otomatis memakai suara Windows.
+
 ## 1.1.0 — 27 Desember 2026 (Fase 1)
 
 ### Avatar: 8 karakter, sama dengan landing

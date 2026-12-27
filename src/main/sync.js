@@ -11,7 +11,7 @@ const settings = require("./settings");
 const auth = require("./auth");
 const api = require("./api");
 
-const SHARED = ["avatarId", "language", "voiceReplies", "cloudVoice", "voiceStyle", "voiceName"];
+const SHARED = ["avatarId", "language", "voiceReplies", "cloudVoice", "voiceStyle", "voiceName", "personality", "customPersona", "assistantName", "userNickname"];
 const POLL_MS = 2 * 60 * 1000;
 
 let applyRemote = async () => {};

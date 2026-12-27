@@ -45,10 +45,28 @@ Persyaratan: Windows 10/11 64-bit, koneksi internet, mikrofon (opsional).
 | ⏱️ Produktivitas | "pasang timer 10 menit", "catat beli susu", "screenshot layar" |
 | 💻 Info sistem | "baterai tinggal berapa?", "jam berapa sekarang?" |
 | 🔒 Daya | "kunci layar", "sleep", "matikan komputer" (selalu minta konfirmasi dulu) |
+| 📁 Folder | "cari file proposal", "baca catatan.txt lalu ringkas" (folder yang kamu bagikan) |
+| 🧠 Beberapa langkah | "cari file laporan terus ringkas isinya" |
 | 💬 Ngobrol bebas | Tanya apa saja, avatar menjawab dengan suara dan gerak bibir |
 
 Perintah PC yang umum dijalankan langsung di laptop, jadi tetap jalan walau
 koneksi ke server sedang lambat.
+
+## ⚙️ Bisa diatur sendiri
+
+Semua ada di Tray → Pengaturan, dan semuanya punya default yang langsung jalan:
+
+| Bagian | Pilihan |
+|---|---|
+| Suara avatar | Conversia Cloud (default), ElevenLabs, Fish Audio, OpenAI, suara Windows (offline) |
+| Pengenal suara | Conversia Cloud (default), ElevenLabs Scribe, OpenAI |
+| Otak AI | Conversia Cloud (default), OpenAI, Anthropic Claude, Google Gemini, OpenRouter, **Ollama / LM Studio (lokal, offline)**, server OpenAI-compatible |
+| Kepribadian | Nama avatar, panggilan, gaya Ceria / Kalem / Profesional / tulis sendiri |
+| Agent | Tugas beberapa langkah, batas langkah, kemampuan yang boleh dipakai |
+| Folder | Folder yang boleh dibaca atau diubah avatar |
+
+Dengan otak AI dan suara dari penyedia sendiri, aplikasi bisa dipakai tanpa akun Conversia.
+Dengan Ollama atau LM Studio, obrolan tidak keluar dari laptop.
 
 ## 🎭 8 avatar
 
@@ -64,17 +82,22 @@ installer; avatar lain diunduh sekali saat pertama dipilih, lalu bisa offline.
 
 ### Sama dengan versi web
 
-Setelah masuk, avatar, suara (gaya, jenis, dibacakan atau tidak) dan bahasa tersimpan di akun Conversia.
+Setelah masuk, avatar, suara Conversia (gaya, jenis, dibacakan atau tidak), bahasa, dan kepribadian tersimpan di akun Conversia.
 Versi web di **app.conversia.digital/chat/assistant** memakai pengaturan yang sama: ganti di satu
 tempat, yang lain ikut (desktop mengecek tiap 2 menit dan saat Pengaturan dibuka). Tombol pintas,
-ukuran avatar, posisi jendela dan alamat server tetap per PC.
+ukuran avatar, posisi jendela, alamat server, API key, otak AI, dan folder tetap per PC.
 
 ## 🔐 Privasi & keamanan
 
 - Login memakai akun Google lewat browser biasa. Token disimpan terenkripsi
   dengan Windows (`safeStorage`).
 - Mikrofon hanya aktif saat kamu menekan tombol mic atau mengklik avatar.
-- Shutdown, restart, dan sleep selalu meminta konfirmasi.
+- Shutdown, restart, sleep, dan menimpa file meminta konfirmasi dulu.
+- API key penyedia lain disimpan terenkripsi di laptop (`secrets.bin`), tidak pernah
+  dikirim ke server Conversia, dan Pengaturan hanya menampilkan 4 karakter terakhirnya.
+- Avatar hanya bisa membuka folder yang kamu bagikan; jalur di luar folder itu ditolak.
+- Riwayat obrolan (16 pesan terakhir) disimpan di laptop selama 7 hari; bisa diubah
+  atau dihapus di Pengaturan → Privasi.
 - Aplikasi tidak membuka port tetap di PC. Saat login, port acak di
   `127.0.0.1` dibuka beberapa detik untuk menerima token, lalu ditutup.
 
@@ -107,15 +130,22 @@ localhost untuk development).
 | Jendela avatar transparan (Live2D, 3D three.js, lip-sync, mata mengikuti kursor) | `src/renderer/companion/` |
 | Katalog & unduhan avatar | `src/main/avatars.js` |
 | Perintah cepat offline ("kecilin suara", "buka notepad") | `src/main/intents.js` |
-| LLM + tool-calling (lewat backend) | `src/main/assistant.js` → `POST /api/desktop/assistant` |
+| Loop asisten + agent (beberapa langkah, riwayat) | `src/main/assistant.js` |
+| Daftar tool + kemampuan, prompt kepribadian | `src/main/brain/tools.js`, `src/main/brain/prompt.js` |
+| Otak AI: Conversia (`POST /api/desktop/assistant`) atau langsung (OpenAI-compatible, Anthropic) | `src/main/providers/llm.js` |
+| Suara: ElevenLabs, Fish Audio, OpenAI, Conversia, Windows | `src/main/providers/voice.js` |
+| API key terenkripsi | `src/main/secrets.js` |
+| Skill folder (sandbox) | `src/main/skills/files.js` |
 | Eksekusi di PC (PowerShell persisten + Core Audio C#) | `src/main/skills/` |
 | Login Google (loopback 127.0.0.1, fallback jendela login) | `src/main/auth.js` + backend `AuthController.js` |
-| Speech-to-text / text-to-speech | `POST /api/desktop/stt`, `POST /api/desktop/tts` |
-| Pengaturan (server, avatar, suara) | `src/renderer/settings/`, `src/main/settings.js` |
+| Speech-to-text / text-to-speech Conversia | `POST /api/desktop/stt`, `POST /api/desktop/tts` |
+| Pengaturan (8 bagian, simpan otomatis, skema versi 3) | `src/renderer/settings/`, `src/main/settings.js` |
 | Sinkron pengaturan dengan web (`GET/PUT /api/assistant/settings`) | `src/main/sync.js` + backend `AssistantSettingsController.js` |
 
-Nama tool di `src/main/skills/index.js` harus sama dengan `DESKTOP_TOOLS` di
-`Conversia-Backend/controller/DesktopAssistantController.js`.
+Tool PC di `src/main/brain/tools.js` adalah salinan `DESKTOP_TOOLS` di
+`Conversia-Backend/controller/DesktopAssistantController.js`; jaga keduanya tetap sama.
+Aplikasi 1.2+ mengirim daftar tool-nya sendiri ke backend (`tools`), plus `tool_rounds`
+dan `agent: true` untuk tugas beberapa langkah.
 
 ### Uji cepat
 
@@ -128,6 +158,10 @@ skill. Profil yang dipakai terpisah dari profil asli. Opsi:
 
 - `SELFTEST_AVATARS=fuxuan,real_luna`: unduh, pasang, dan potret avatar itu.
 - `SELFTEST_ASK="ganti jadi Ice Girl|putar lagu tulus"`: jalankan kalimat lewat asisten.
+- `SELFTEST_SETTINGS='{"llmProvider":"custom",...}'`: pengaturan untuk kalimat di atas
+  (misalnya otak AI tiruan di localhost untuk menguji loop agent).
+- `SELFTEST_TABS=1`: potret setiap bagian Pengaturan.
+- `SELFTEST_SETTINGS_JS=<file.js>`: jalankan skrip di jendela Pengaturan dan cetak hasilnya.
 
 ### Rilis versi baru
 

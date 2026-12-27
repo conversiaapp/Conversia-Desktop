@@ -14,6 +14,9 @@ const path = require("path");
 const { spawn } = require("child_process");
 const { app, shell, clipboard, desktopCapturer, screen, Notification } = require("electron");
 const ps = require("./powershell");
+const files = require("./files");
+const settings = require("../settings");
+const { allowed } = require("../brain/tools");
 
 const IS_WIN = process.platform === "win32";
 
@@ -445,7 +448,7 @@ async function systemPower({ action }, ctx) {
   if (!IS_WIN) return winOnly();
   const p = POWER[action];
   if (!p) return fail("Perintah daya itu nggak dikenal.");
-  if (p.q && !(await ctx?.confirm?.(p.q))) return done("Oke, nggak jadi.");
+  if (p.q && settings.get().confirmRisky && !(await ctx?.confirm?.(p.q))) return done("Oke, nggak jadi.");
   if (action === "sleep") {
     setTimeout(() => {
       ps.run("Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false) | Out-Null").catch(() => {});
@@ -577,11 +580,18 @@ const SKILLS = {
   copy_to_clipboard: copyToClipboard,
   create_note: createNote,
   system_power: systemPower,
+  ...Object.fromEntries(Object.entries(files).filter(([k]) => !k.startsWith("_"))),
 };
+
+const CAPABILITY_NAMES = { pc: "kontrol PC", media: "media", web: "web", apps: "aplikasi", files: "folder", power: "daya" };
 
 async function execute(name, args, ctx) {
   const skill = SKILLS[name];
   if (!skill) return fail("Aku belum bisa melakukan itu.");
+  if (!allowed(settings.get(), name)) {
+    const cap = require("../brain/tools").CAPABILITY[name];
+    return fail(`Kemampuan ${CAPABILITY_NAMES[cap] || cap} lagi dimatikan. Nyalakan di Pengaturan, bagian Agent.`);
+  }
   try {
     return await skill(args && typeof args === "object" ? args : {}, ctx);
   } catch (e) {

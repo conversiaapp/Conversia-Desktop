@@ -19,72 +19,72 @@ Prinsip:
 
 Detail: [CHANGELOG 1.1.0](../CHANGELOG.md).
 
-## ⏳ Fase 2: Konfigurasi lengkap + default
+## ✅ Fase 2: Konfigurasi lengkap + default (v1.2.0)
 
-Pengaturan disusun per kategori, dengan versi skema: pengaturan baru otomatis terisi
-default tanpa merusak yang lama.
+Pengaturan dirombak jadi 8 bagian dan tersimpan otomatis. Skema pengaturan berversi
+(sekarang versi 3): pengaturan baru otomatis terisi default tanpa merusak yang lama.
+Detail: [CHANGELOG 1.2.0](../CHANGELOG.md).
 
 ### Suara: dengar (speech-to-text)
-| Penyedia | Jenis | Default |
+| Penyedia | Jenis | Status |
 |---|---|---|
-| Conversia Cloud | Cloud, sudah ada | ✅ default |
-| ElevenLabs Scribe | Cloud, API key sendiri | |
-| Whisper lokal (whisper.cpp) | Lokal, offline | |
-| Windows Speech | Lokal, bawaan Windows | |
-
-Juga: kata panggil "Hai Conversia" (opsional, default mati), tombol pintas push-to-talk.
+| Conversia Cloud | Cloud, cukup login | ✅ default |
+| ElevenLabs Scribe | Cloud, API key sendiri | ✅ |
+| OpenAI (gpt-4o-mini-transcribe) | Cloud, API key sendiri | ✅ |
+| Whisper lokal (whisper.cpp) | Lokal, offline | ⏳ Fase 3 |
+| Kata panggil "Hai Conversia" | Mic standby | ⏳ belum (lihat pertanyaan terbuka) |
 
 ### Suara: bicara (text-to-speech)
-| Penyedia | Jenis | Default |
+| Penyedia | Jenis | Status |
 |---|---|---|
-| Conversia Cloud (Nova, gaya cewek lucu) | Cloud, sudah ada | ✅ default |
-| ElevenLabs | Cloud, API key sendiri, pilih voice dari akunnya | |
-| Fish Audio | Cloud, API key sendiri, pilih model suara | |
-| Piper / Kokoro | Lokal, offline | |
-| Suara Windows | Lokal, bawaan Windows | |
+| Conversia Cloud (Nova, gaya cewek lucu) | Cloud, cukup login | ✅ default |
+| ElevenLabs (pilih suara dari akun, 3 model) | Cloud, API key sendiri | ✅ |
+| Fish Audio (Reference ID, model S1/1.6/1.5) | Cloud, API key sendiri | ✅ |
+| OpenAI (6 suara) | Cloud, API key sendiri | ✅ |
+| Suara Windows | Lokal, bawaan Windows | ✅ |
+| Piper / Kokoro | Lokal, offline, lebih natural | ⏳ Fase 3 |
 
-Pengaturan per suara: kecepatan, volume suara avatar, tes suara.
+Kecepatan bicara, volume suara avatar, tombol Tes suara: ✅.
 
 ### Otak AI (LLM)
-| Penyedia | Jenis | Default |
+| Penyedia | Jenis | Status |
 |---|---|---|
-| Conversia Cloud (lewat server Conversia) | Cloud, cukup login | ✅ default |
-| OpenAI, Anthropic Claude, Google Gemini, OpenRouter | Cloud, API key sendiri | |
-| Ollama, LM Studio (alamat `http://localhost:11434` / `:1234`) | Lokal, offline | |
+| Conversia Cloud | Cloud, cukup login | ✅ default |
+| OpenAI, Anthropic Claude, Google Gemini, OpenRouter | Cloud, API key sendiri | ✅ |
+| Ollama, LM Studio | Lokal, offline (dipasang sendiri oleh pengguna) | ✅ |
+| Server kustom OpenAI-compatible | Cloud/lokal | ✅ |
 
-Mode: **Cloud**, **Lokal**, atau **Hybrid** (lokal dulu, cloud kalau gagal).
-Kepribadian: Ceria (default), Kalem, Profesional, atau tulis sendiri. Nama panggilan
-dan bahasa.
-
-API key disimpan terenkripsi di laptop (Windows `safeStorage`), tidak dikirim ke
-server Conversia, dan tidak ikut sinkron ke web.
+Mode hybrid = "Pakai Conversia Cloud kalau otak pilihan gagal" (default nyala).
+Kepribadian (Ceria, Kalem, Profesional, tulis sendiri), nama avatar, dan panggilan: ✅,
+ikut sinkron ke web.
 
 ### Agent (tugas beberapa langkah)
-| Mode | Keterangan | Default |
+| Mode | Keterangan | Status |
 |---|---|---|
-| Agent lokal | Loop rencana → aksi → cek hasil di laptop, memakai LLM yang dipilih | ✅ default |
-| Agent cloud | Tugas berat dikerjakan di server Conversia | |
-| Server MCP | Sambungkan tool tambahan (kalender, Notion, dll.) | |
+| Agent lokal | Loop aksi → lihat hasil → aksi berikutnya di laptop, dengan otak AI yang dipilih | ✅ default (batas 6 langkah) |
+| Server MCP | Sambungkan tool tambahan (kalender, Notion, dll.) | ⏳ Fase 3 |
 
-Batas langkah per tugas, dan aksi berisiko (hapus file, kirim pesan, daya) selalu
-minta konfirmasi.
+Kemampuan bisa dimatikan satu per satu. Daya dan menimpa file selalu minta
+konfirmasi (bisa dimatikan).
 
-### Folder lokal
-- Pilih folder yang boleh dibaca avatar (default: tidak ada; Dokumen hanya untuk catatan).
-- Per folder: **baca saja** atau **baca + tulis**.
-- Bisa: cari file berdasarkan nama/isi, ringkas dokumen, buka file, simpan catatan.
+### Folder lokal ✅
+- Default: tidak ada folder. Per folder: **baca saja** atau **boleh diubah**.
+- Bisa: lihat isi folder, cari file berdasarkan nama, baca file teks, tulis/tambah file
+  teks, buka file. Cari berdasarkan **isi** file: ⏳ Fase 3.
 - Tidak pernah membaca di luar folder yang diizinkan.
 
 ### Lainnya
-| Kategori | Pengaturan | Default |
+| Kategori | Pengaturan | Status |
 |---|---|---|
-| Avatar | Ukuran, kunci posisi, mata ikut kursor, animasi saat diam, tidur kalau lama diam | Sedang, tidak dikunci, nyala, nyala, 10 menit |
-| Kemampuan | Kontrol PC, media, aplikasi & file, kamera, daya | Nyala, nyala, nyala, mati, selalu konfirmasi |
-| Memori & privasi | Ingat preferensi, riwayat chat, hapus semua data | Nyala (lokal), 7 hari |
-| Sinkron ke web | Avatar, suara, kepribadian, bahasa | Nyala. API key, mode lokal, kamera, folder tetap per laptop |
+| Avatar | Ukuran, kunci posisi, mata ikut kursor | ✅ |
+| Avatar | Animasi saat diam, tidur kalau lama diam | ⏳ Fase 3 |
+| Privasi | Ringkasan aliran data, riwayat obrolan (0/1/7/30 hari, default 7), hapus riwayat, kembalikan semua | ✅ |
+| Sinkron ke web | Avatar, suara Conversia, kepribadian, bahasa | ✅. API key, otak AI, folder tetap per laptop |
+| Kamera | Nyala/mati | ⏳ Fase 4 |
 
 ## ⏳ Fase 3: Interaksi & tugas macam-macam
-- Tugas beberapa langkah: "putar lagu santai, kecilin suara, ingetin 25 menit lagi".
+- Tugas beberapa langkah: dasarnya sudah ada di 1.2 (mode agent). Berikutnya: rencana
+  yang lebih panjang, pengingat yang bertahan setelah restart, server MCP.
 - Skill baru: Spotify (cari & putar), cuaca, berita singkat, buka file berdasarkan nama,
   atur jendela (pindah, split), ketik/dikte ke aplikasi, pengingat yang bertahan
   setelah restart, draft email/pesan, kontrol YouTube lanjutan (fullscreen, lompat).
@@ -104,6 +104,6 @@ yang sama. Kontrol PC tetap hanya di desktop.
 ---
 
 ## Pertanyaan terbuka
-1. AI lokal: pakai Ollama (dipasang terpisah, ±4–5 GB dengan model)?
+1. ~~AI lokal: pakai Ollama?~~ Sudah: Ollama dan LM Studio didukung, dipasang sendiri oleh pengguna.
 2. Kamera mode Cloud boleh mengirim satu foto ke server untuk dianalisis?
 3. Kata panggil "Hai Conversia" mau dibuat (mic standby terus)?
