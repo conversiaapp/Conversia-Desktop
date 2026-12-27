@@ -326,6 +326,50 @@ async function webSearch({ query, site }) {
   return done(site === "youtube" ? `Aku cari "${q}" di YouTube.` : `Aku cari "${q}" di Google.`);
 }
 
+// "Putar X": find the top YouTube result and open it, so the video starts
+// right away. Falls back to the search page when YouTube cannot be read.
+async function firstYoutubeVideo(q) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const res = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&hl=id`, {
+      signal: ctrl.signal,
+      headers: {
+        "Accept-Language": "id-ID,id;q=0.9,en;q=0.8",
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+      },
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const m = html.match(/"videoRenderer":\{"videoId":"([\w-]{11})"/) || html.match(/\/watch\?v=([\w-]{11})/);
+    return m ? m[1] : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function playYoutube({ query }) {
+  const q = String(query || "").trim().slice(0, 200);
+  if (!q) return fail("Mau putar apa di YouTube?");
+  const id = await firstYoutubeVideo(q);
+  if (!id) return webSearch({ query: q, site: "youtube" });
+  await shell.openExternal(`https://www.youtube.com/watch?v=${id}`);
+  return done(`Aku putar "${q}" di YouTube.`, { videoId: id });
+}
+
+// ---------------------------------------------------------------- avatar ----
+async function changeAvatar({ name }, ctx) {
+  if (!name) {
+    ctx.openAvatarMenu?.();
+    return done("Mau ganti ke siapa? Pilih di menu ya.");
+  }
+  const r = ctx.changeAvatar ? ctx.changeAvatar(name) : { ok: false, names: [] };
+  if (!r.ok) return fail(`Aku nggak kenal avatar ${name}. Pilihannya: ${(r.names || []).join(", ")}.`);
+  return done(r.needsDownload ? `Oke, aku unduh ${r.name} dulu ya (${r.sizeMB} MB), sebentar.` : `Oke, sekarang aku jadi ${r.name}!`);
+}
+
 // --------------------------------------------------------------- folders ----
 const FOLDER_KEYS = {
   downloads: "downloads",
@@ -522,6 +566,8 @@ const SKILLS = {
   close_app: closeApp,
   open_url: openUrl,
   web_search: webSearch,
+  play_youtube: playYoutube,
+  change_avatar: changeAvatar,
   open_folder: openFolder,
   take_screenshot: takeScreenshot,
   lock_screen: lockScreen,

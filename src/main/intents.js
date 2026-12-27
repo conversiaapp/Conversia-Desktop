@@ -45,6 +45,9 @@ function clean(text) {
   return String(text || "")
     .toLowerCase()
     .replace(/[?!.,]+$/g, "")
+    // Speech-to-text adds commas: "buka youtube, cari kucing".
+    .replace(/[,;:]+/g, " ")
+    .replace(/\b(yt|you tube|yutub|yutube|youtub)\b/g, "youtube")
     .replace(/\b(tolong|dong|donk|ya|yah|deh|sih|please|pls|plis|coba|bisa|bisakah|can you|could you|conversia|hey|hai|halo)\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -59,9 +62,15 @@ function parseDuration(t) {
   return Math.round(n * mult);
 }
 
+const AVATAR_NAMES = /\b(fu ?xuan|ice ?girl|mao|luna|nova|iris|mia|sophia)\b/;
+
+// "video kucing lucu" -> "kucing lucu"; keep "lagu X" so music wins.
+const ytQuery = (q) => q.replace(/^(?:video|videonya)\s+/, "").replace(/\s+(?:di|on)\s+youtube$/, "").trim();
+
 function parse(input) {
   const t = clean(input);
   if (!t || t.length > 120) return null;
+  let m;
 
   // Questions go to the LLM, except a few direct ones handled below.
   const isQuestion = /\b(kenapa|mengapa|gimana|bagaimana|apakah|why|how come)\b/.test(t);
@@ -79,6 +88,7 @@ function parse(input) {
     if (UP.test(t)) return call("change_volume", { direction: "up", step });
   }
   if (/^(mute|bisukan|bisuin|diam)$/.test(t)) return call("set_mute", { muted: true });
+  if (/^(putar|play|lanjut(kan|in)?|setel) lagi$/.test(t)) return call("media_control", { action: "play_pause" });
   if (/^(unmute)$/.test(t)) return call("set_mute", { muted: false });
 
   // ------------------------------------------------------------- media ----
@@ -121,9 +131,32 @@ function parse(input) {
     }
   }
 
+  // --------------------------------------------------------------- avatar -
+  // "ganti avatar jadi ice girl", "ganti jadi luna", "pakai avatar mia"
+  m = t.match(/^(?:ganti(?:in)?|ubah|tukar|switch|change|pakai|pake)\s+(?:avatar(?:nya)?|karakter(?:nya)?|teman(?:nya)?)?\s*(?:jadi|ke|to|dengan|sama|pakai)?\s*(.*)$/);
+  if (m && (AVATAR_NAMES.test(m[1]) || /\b(avatar|karakter)\b/.test(t))) {
+    // Unknown names still go to change_avatar, which lists the choices.
+    const name = (m[1].match(AVATAR_NAMES) || [])[0] || m[1].trim();
+    return call("change_avatar", name ? { name } : {});
+  }
+
+  // -------------------------------------------------------------- youtube -
+  // "buka youtube terus putar X", "putar X", "play X di youtube", "aku mau nonton X"
+  m = t.match(
+    /^(?:buka(?:in|kan)?|open|ke)\s+(?:web(?:site)?\s+|situs\s+|aplikasi\s+)?youtube\s+(?:(?:terus|trus|lalu|dan|habis itu|then|and)\s+)?(?:putar(?:in|kan)?|puterin|play|setel|tonton|nonton)\s+(.+)$/,
+  ) ||
+    t.match(/^(?:aku |saya |gue |gw )?(?:mau |pengen |ingin |want to )(?:nonton|tonton|dengerin|denger|dengar|watch|listen to)\s+(.+?)(?:\s+(?:di|on)\s+youtube)?$/) ||
+    t.match(/^(?:di|on)\s+youtube\s+(?:putar(?:in|kan)?|puterin|play|setel|tonton)\s+(.+)$/);
+  if (m) return call("play_youtube", { query: ytQuery(m[1]) });
+  m = t.match(/^(?:putar(?:in|kan)?|puterin|play|setel(?:in)?|tonton|nonton)\s+(.+?)(?:\s+(?:di|on|pakai|pake)\s+(youtube|spotify))?$/);
+  if (m && !/^(lagi|lagunya|musiknya|videonya)$/.test(m[1])) {
+    if (m[2] === "spotify") return call("open_url", { url: `https://open.spotify.com/search/${encodeURIComponent(ytQuery(m[1]))}` });
+    return call("play_youtube", { query: ytQuery(m[1]) });
+  }
+
   // --------------------------------------------------------------- search -
   // "buka (web) youtube (terus) cari X", "buka google lalu cari X"
-  let m = t.match(
+  m = t.match(
     /^(?:buka(?:in|kan)?|open|ke)\s+(?:web(?:site)?\s+|situs\s+|aplikasi\s+)?(youtube|google)\s+(?:(?:terus|trus|lalu|dan|habis itu|then|and)\s+)?(?:cari(?:in|kan)?|search(?: for)?|putar(?:in|kan)?|puterin|play|setel|tonton)\s+(?:video\s+|lagu\s+)?(.+)$/,
   );
   if (m) return call("web_search", { query: m[2], site: m[1] });
@@ -133,6 +166,8 @@ function parse(input) {
     return call("web_search", { query: m[1].replace(/^video\s+/, "").replace(/\s+(?:di|on)\s+youtube$/, ""), site: "youtube" });
 
   m = t.match(/^(?:cari(?:in|kan)?|search|googling|google)\s+(.+?)\s+(?:di|on|in)\s+youtube$/) ||
+          t.match(/^(?:di|on)\s+youtube\s+(?:cari(?:in|kan)?|search(?: for)?)\s+(.+)$/) ||
+          t.match(/^(?:cari(?:in|kan)?|search(?: for)?)\s+(?:di\s+)?youtube\s+(.+)$/) ||
           t.match(/^(?:putar|play|puterin|setel)\s+(.+?)\s+(?:di|on)\s+youtube$/) ||
           t.match(/^youtube\s+(.+)$/);
   if (m) return call("web_search", { query: m[1], site: "youtube" });

@@ -31,6 +31,8 @@ const BUILT_IN = {
   hotkey: "CommandOrControl+Shift+Space",
   companionBounds: null,
   firstRunDone: false,
+  sharedUpdatedAt: null, // server time of the last synced shared settings (sync.js)
+  sharedDirty: false, // shared settings changed while they could not be uploaded
 };
 
 let cache = null;

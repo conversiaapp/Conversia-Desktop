@@ -3,8 +3,9 @@
 // Windows:
 //   companion - transparent, frameless, always-on-top Live2D avatar that
 //               listens, talks and controls the PC
-//   webapp    - the full Conversia web app (dashboard, 3D/2D avatars, ...)
-//   settings  - small preferences window
+//   settings  - Conversia Assistant settings (avatar, voice, account, ...)
+// The full Conversia web app is not shown here: the desktop app only holds
+// the assistant. Avatars switch from the tray, the avatar's menu or by voice.
 // Plus a tray icon and a global hotkey (Ctrl+Shift+Space) to talk.
 
 const path = require("path");
@@ -20,7 +21,6 @@ const {
   protocol,
   net,
   screen,
-  shell,
   dialog,
   session,
 } = require("electron");
@@ -35,6 +35,7 @@ const api = require("./api");
 const assistant = require("./assistant");
 const skills = require("./skills");
 const avatars = require("./avatars");
+const sync = require("./sync");
 
 const ROOT = path.join(__dirname, "..", "..");
 const SCHEME = "conversia-app";
@@ -43,7 +44,6 @@ const TRAY_ICON = path.join(ROOT, "assets", "tray.png");
 const DEV = process.argv.includes("--dev");
 
 let companion = null;
-let webapp = null;
 let settingsWin = null;
 let tray = null;
 let quitting = false;
@@ -90,18 +90,10 @@ function registerAppProtocol() {
 
 const appUrl = (rel) => `${SCHEME}://bundle/${rel}`;
 
-function frontendOrigin() {
-  try {
-    return new URL(settings.get().frontendUrl).origin;
-  } catch {
-    return null;
-  }
-}
-
+// Only the app's own pages (companion, settings) get mic and other permissions.
 function isTrustedOrigin(u) {
   try {
-    const origin = new URL(u).origin;
-    return origin === `${SCHEME}://bundle` || origin === frontendOrigin();
+    return new URL(u).origin === `${SCHEME}://bundle`;
   } catch {
     return false;
   }
@@ -204,118 +196,6 @@ function sendToCompanion(channel, payload) {
   if (companion && !companion.isDestroyed()) companion.webContents.send(channel, payload);
 }
 
-// -------------------------------------------------------------- webapp -----
-function openWebapp(route = "/chat") {
-  const base = settings.get().frontendUrl;
-  const token = auth.getToken();
-  const target = token ? `${base}/welcome#token=${encodeURIComponent(token)}` : `${base}${route === "/chat" ? "/login" : route}`;
-
-  if (webapp && !webapp.isDestroyed()) {
-    if (webapp.isMinimized()) webapp.restore();
-    webapp.show();
-    webapp.focus();
-    return;
-  }
-
-  webapp = new BrowserWindow({
-    width: 1320,
-    height: 860,
-    minWidth: 900,
-    minHeight: 600,
-    title: "Conversia",
-    icon: ICON,
-    autoHideMenuBar: true,
-    backgroundColor: "#ffffff",
-    webPreferences: {
-      preload: path.join(__dirname, "..", "preload", "webapp.js"),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
-  });
-
-  const wc = webapp.webContents;
-  const backend = settings.get().backendUrl;
-
-  // Google sign-in cannot run inside an app window: do it in the browser.
-  const interceptLogin = (e, url) => {
-    if (url.startsWith(`${backend}/auth/google`)) {
-      e.preventDefault();
-      startLogin().then((t) => {
-        if (t && webapp && !webapp.isDestroyed()) {
-          webapp.loadURL(`${settings.get().frontendUrl}/welcome#token=${encodeURIComponent(t)}`);
-        }
-      });
-    }
-  };
-  wc.on("will-navigate", interceptLogin);
-  wc.on("will-redirect", interceptLogin);
-
-  wc.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith(`${backend}/auth/google`)) {
-      startLogin();
-      return { action: "deny" };
-    }
-    if (/^https?:/i.test(url) && !isTrustedOrigin(url)) shell.openExternal(url);
-    else if (isTrustedOrigin(url)) return { action: "allow" };
-    return { action: "deny" };
-  });
-
-  // Keep the desktop session in step with a login made inside the web app.
-  wc.on("did-navigate-in-page", () => syncTokenFromWeb());
-  wc.on("did-finish-load", () => {
-    syncTokenFromWeb();
-    checkIsConversia();
-  });
-
-  // The configured address may serve another app (e.g. a different project on
-  // localhost:5173). Never show that as Conversia.
-  async function checkIsConversia() {
-    if (!webapp || webapp.isDestroyed()) return;
-    const url = wc.getURL();
-    if (!isTrustedOrigin(url)) return;
-    const title = await wc.executeJavaScript("document.title", true).catch(() => "");
-    if (/conversia/i.test(title)) return;
-    const esc = (v) => String(v).replace(/[<>&"]/g, "");
-    webapp.loadURL(
-      "data:text/html;charset=utf-8," +
-        encodeURIComponent(`<!doctype html><meta charset="utf-8"><title>Conversia</title>
-<body style="font-family:Segoe UI,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#f4f7ff;color:#0f172a">
-<div style="max-width:560px;text-align:center"><h2 style="color:#2563eb">Itu bukan aplikasi Conversia</h2>
-<p>Alamat <b>${esc(new URL(url).origin)}</b> membuka aplikasi lain (<b>${esc(title || "tanpa judul")}</b>).</p>
-<p style="color:#475569">Ubah alamat aplikasi web di menu tray &rarr; Pengaturan &rarr; Server, misalnya ke https://app.conversia.digital.</p></div></body>`),
-    );
-  }
-
-  wc.on("did-fail-load", (_e, code, desc, url, isMainFrame) => {
-    if (!isMainFrame || code === -3) return;
-    webapp.loadURL(
-      "data:text/html;charset=utf-8," +
-        encodeURIComponent(`<!doctype html><meta charset="utf-8"><title>Conversia</title>
-<body style="font-family:Segoe UI,sans-serif;display:grid;place-items:center;height:100vh;margin:0;background:#f4f7ff;color:#0f172a">
-<div style="max-width:520px;text-align:center"><h2 style="color:#2563eb">Conversia belum bisa dibuka</h2>
-<p>Alamat <b>${String(url).replace(/[<>&"]/g, "")}</b> tidak bisa dijangkau (${String(desc).replace(/[<>&"]/g, "")}).</p>
-<p style="color:#475569">Pastikan frontend Conversia berjalan, atau ubah alamatnya di menu tray &rarr; Pengaturan.</p></div></body>`),
-    );
-  });
-
-  webapp.on("closed", () => {
-    webapp = null;
-  });
-  webapp.loadURL(target);
-}
-
-async function syncTokenFromWeb() {
-  if (!webapp || webapp.isDestroyed()) return;
-  if (!isTrustedOrigin(webapp.webContents.getURL())) return;
-  try {
-    const t = await webapp.webContents.executeJavaScript("localStorage.getItem('jwt')", true);
-    if (t && t !== auth.getToken() && auth.isValid(t)) auth.setToken(t, { fromWeb: true });
-  } catch {
-    /* page not ready */
-  }
-}
-
 // ------------------------------------------------------------- settings ----
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) {
@@ -341,9 +221,81 @@ function openSettings() {
     },
   });
   settingsWin.loadURL(appUrl("src/renderer/settings/index.html"));
+  sync.pull(); // pick up changes made on the web
   settingsWin.on("closed", () => {
     settingsWin = null;
   });
+}
+
+// --------------------------------------------------------------- avatar ----
+let avatarJob = null;
+/**
+ * Switches the avatar (downloading it first when needed) and tells every
+ * window. Returns { ok, avatar, error }.
+ */
+async function selectAvatar(id, { announce = true } = {}) {
+  const a = avatars.byId(id);
+  if (!a) return { ok: false, error: "unknown" };
+  if (settings.get().avatarId === id && avatars.isInstalled(a)) return { ok: true, avatar: a };
+  if (avatarJob) return { ok: false, error: "busy" };
+  avatarJob = (async () => {
+    if (!avatars.isInstalled(a)) {
+      if (announce) sendToCompanion("companion:say", { text: `Sebentar ya, aku unduh ${a.name} dulu (${a.sizeMB} MB).`, speak: false });
+      await avatars.install(id, (p) => {
+        if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send("avatars:progress", { id, progress: p });
+        sendToCompanion("companion:download", { name: a.name, progress: p });
+      });
+    }
+    settings.set({ avatarId: id });
+    sendToCompanion("companion:avatar", avatars.definition());
+    sync.push({ avatarId: id });
+    refreshTray();
+    if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send("settings:synced");
+    return { ok: true, avatar: a };
+  })()
+    .catch((err) => {
+      console.error("avatar switch failed", err);
+      if (announce) sendToCompanion("companion:say", { text: `${a.name} gagal diunduh. Cek internet kamu lalu coba lagi ya.`, speak: false });
+      return { ok: false, error: String(err.message || err) };
+    })
+    .finally(() => {
+      avatarJob = null;
+    });
+  return avatarJob;
+}
+
+/** Menu items for the 8 avatars, grouped like the landing page. */
+function avatarMenuItems() {
+  const items = [];
+  let group = null;
+  for (const a of avatars.list()) {
+    if (a.group !== group) {
+      if (group) items.push({ type: "separator" });
+      items.push({ label: a.groupLabel, enabled: false });
+      group = a.group;
+    }
+    items.push({
+      label: a.installed ? a.name : `${a.name}   (unduh ${a.sizeMB} MB)`,
+      type: "radio",
+      checked: a.selected,
+      click: () => selectAvatar(a.id),
+    });
+  }
+  return items;
+}
+
+// ------------------------------------------------------- settings sync ----
+// Settings changed on another device (e.g. the web app). Voice and language
+// apply at once; a new avatar is downloaded first, then shown.
+async function applyRemoteSettings(changed) {
+  const { avatarId, ...rest } = changed;
+  if (Object.keys(rest).length) {
+    const next = settings.set(rest);
+    sendToCompanion("companion:settings", { voiceReplies: next.voiceReplies, cloudVoice: next.cloudVoice, voiceStyle: next.voiceStyle, language: next.language });
+  }
+  if (avatarId && avatars.byId(avatarId)) await selectAvatar(avatarId, { announce: false });
+  refreshTray();
+  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send("settings:synced");
 }
 
 // ---------------------------------------------------------------- login ----
@@ -384,18 +336,18 @@ function refreshTray() {
       { label: visible ? "Sembunyikan avatar" : "Tampilkan avatar", click: () => (visible ? companion.hide() : showCompanion()) , },
       { label: "Ajak bicara  (Ctrl+Shift+Spasi)", click: () => talkHotkey() },
       { type: "separator" },
-      { label: "Buka aplikasi Conversia", click: () => openWebapp() },
+      { label: "Ganti avatar", submenu: avatarMenuItems() },
+      { label: "Pengaturan", click: () => openSettings() },
+      { type: "separator" },
       state.loggedIn
         ? { label: `Keluar (${state.user?.email || "akun"})`, click: () => auth.logout() }
         : { label: "Masuk dengan Google", click: () => startLogin() },
-      { type: "separator" },
       {
         label: "Jalankan saat Windows mulai",
         type: "checkbox",
         checked: !!s.launchAtStartup,
         click: (item) => applyLaunchAtStartup(item.checked),
       },
-      { label: "Pengaturan", click: () => openSettings() },
       { type: "separator" },
       { label: "Keluar dari Conversia", click: () => app.quit() },
     ]),
@@ -413,7 +365,7 @@ function applyLaunchAtStartup(on) {
 function createTray() {
   tray = new Tray(trayImage());
   tray.on("click", () => (companion?.isVisible() ? companion.hide() : showCompanion()));
-  tray.on("double-click", () => openWebapp());
+  tray.on("double-click", () => openSettings());
   refreshTray();
 }
 
@@ -462,6 +414,17 @@ function skillContext() {
       sendToCompanion("companion:say", { text, speak: true });
     },
     onAction: (name) => sendToCompanion("companion:action", { name }),
+    openAvatarMenu: () => {
+      showCompanion();
+      if (companion) Menu.buildFromTemplate(avatarMenuItems()).popup({ window: companion });
+    },
+    changeAvatar: (name) => {
+      const a = avatars.byName(name);
+      if (!a) return { ok: false, names: avatars.CATALOG.map((x) => x.name) };
+      const needsDownload = !avatars.isInstalled(a);
+      selectAvatar(a.id); // runs in the background; the companion reloads when ready
+      return { ok: true, name: a.name, needsDownload, sizeMB: a.sizeMB };
+    },
   };
 }
 
@@ -469,7 +432,6 @@ function setupIpc() {
   const alive = (w) => w && !w.isDestroyed();
   const fromCompanion = (e) => alive(companion) && e.sender === companion.webContents;
   const fromSettings = (e) => alive(settingsWin) && e.sender === settingsWin.webContents;
-  const fromWebapp = (e) => alive(webapp) && e.sender === webapp.webContents && isTrustedOrigin(e.senderFrame?.url || "");
 
   ipcMain.handle("assistant:ask", async (e, text) => {
     if (!fromCompanion(e)) return null;
@@ -477,7 +439,7 @@ function setupIpc() {
   });
 
   ipcMain.handle("voice:stt", async (e, bytes, mime) => {
-    if (!fromCompanion(e) && !fromWebapp(e)) return { error: "forbidden" };
+    if (!fromCompanion(e)) return { error: "forbidden" };
     if (!auth.getState().loggedIn) return { error: "not_logged_in" };
     try {
       const text = await api.stt(Buffer.from(bytes), mime, settings.get().language);
@@ -539,11 +501,11 @@ function setupIpc() {
     if (!fromCompanion(e)) return;
     const state = auth.getState();
     Menu.buildFromTemplate([
-      { label: "Buka aplikasi Conversia", click: () => openWebapp() },
+      { label: "Ganti avatar", submenu: avatarMenuItems() },
+      { type: "separator" },
       state.loggedIn
         ? { label: `Keluar (${state.user?.email || "akun"})`, click: () => auth.logout() }
         : { label: "Masuk dengan Google", click: () => startLogin() },
-      { label: "Ganti avatar...", click: () => openSettings() },
       { label: "Mulai percakapan baru", click: () => assistant.reset() },
       { type: "separator" },
       { label: "Pengaturan", click: () => openSettings() },
@@ -555,8 +517,11 @@ function setupIpc() {
   ipcMain.on("companion:login", (e) => {
     if (fromCompanion(e)) startLogin();
   });
-  ipcMain.on("companion:open-webapp", (e) => {
-    if (fromCompanion(e)) openWebapp();
+  ipcMain.on("companion:avatar-menu", (e) => {
+    if (fromCompanion(e)) Menu.buildFromTemplate(avatarMenuItems()).popup({ window: companion });
+  });
+  ipcMain.on("companion:open-settings", (e) => {
+    if (fromCompanion(e)) openSettings();
   });
 
   ipcMain.handle("settings:get", (e) => {
@@ -579,29 +544,19 @@ function setupIpc() {
     }
     sendToCompanion("companion:settings", { voiceReplies: next.voiceReplies, cloudVoice: next.cloudVoice, voiceStyle: next.voiceStyle, language: next.language });
     refreshTray();
+    const sharedChanged = sync.SHARED.filter((k) => k in clean && next[k] !== before[k]);
+    if (sharedChanged.length) sync.push(sync.pickShared(next));
     return { settings: next, hotkeyOk: !next.hotkey || registeredHotkey === next.hotkey };
   });
   ipcMain.handle("avatars:list", (e) => (fromSettings(e) ? avatars.list() : null));
   ipcMain.handle("avatars:select", async (e, id) => {
     if (!fromSettings(e) || !avatars.byId(id)) return { ok: false };
-    const sender = e.sender;
-    try {
-      await avatars.install(id, (p) => !sender.isDestroyed() && sender.send("avatars:progress", { id, progress: p }));
-    } catch (err) {
-      console.error("avatar download failed", err);
-      return { ok: false, error: String(err.message || err) };
-    }
-    settings.set({ avatarId: id });
-    sendToCompanion("companion:avatar", avatars.definition());
-    return { ok: true, list: avatars.list() };
+    const res = await selectAvatar(id);
+    return { ok: res.ok, error: res.error, list: avatars.list() };
   });
   ipcMain.on("settings:login", (e) => fromSettings(e) && startLogin());
   ipcMain.on("settings:logout", (e) => fromSettings(e) && auth.logout());
 
-  // The web app preload asks whether to install the speech polyfill.
-  ipcMain.on("webapp:is-trusted", (e) => {
-    e.returnValue = isTrustedOrigin(e.senderFrame?.url || "");
-  });
 }
 
 // ----------------------------------------------------------- lifecycle ----
@@ -611,6 +566,8 @@ app.whenReady().then(() => {
   setupIpc();
   auth.load();
   auth.fetchProfile();
+  // 1.1 keeps only the 8 landing-page avatars; older choices fall back to Mao.
+  if (!avatars.byId(settings.get().avatarId)) settings.set({ avatarId: avatars.DEFAULT_ID });
   auth.events.on("change", (state) => {
     refreshTray();
     sendToCompanion("companion:auth", state);
@@ -621,6 +578,7 @@ app.whenReady().then(() => {
   createTray();
   registerHotkey();
   skills.warmUp();
+  sync.start(applyRemoteSettings);
 
   if (app.isPackaged) {
     app.setLoginItemSettings({ openAtLogin: !!settings.get().launchAtStartup, args: ["--hidden-start"] });
@@ -633,14 +591,23 @@ app.whenReady().then(() => {
       openSettings,
       getSettingsWin: () => settingsWin,
       extra: async (log) => {
+        const out = selftestArg.slice("--selftest=".length);
         const r = await assistant.ask("jam berapa sekarang", skillContext());
         log("ask(jam berapa)", JSON.stringify(r));
         const v = await skills.execute("get_system_status", { topic: "all" }, skillContext());
         log("status", JSON.stringify(v));
         const o = await assistant.ask("apa kabar?", skillContext());
         log("ask(apa kabar, logged out)", JSON.stringify(o));
+        // SELFTEST_ASK="ganti jadi ice girl|..." : run phrases through the assistant.
+        for (const q of (process.env.SELFTEST_ASK || "").split("|").filter(Boolean)) {
+          log(`ask(${q})`, JSON.stringify(await assistant.ask(q, skillContext())));
+        }
+        if (process.env.SELFTEST_ASK) {
+          await new Promise((r) => setTimeout(r, Number(process.env.SELFTEST_ASK_WAIT || 0)));
+          require("fs").writeFileSync(require("path").join(out, "after-ask.png"), (await companion.webContents.capturePage()).toPNG());
+          log("avatar now", settings.get().avatarId);
+        }
         // SELFTEST_AVATARS=girl4,shizuku : download, switch to and capture each avatar.
-        const out = selftestArg.slice("--selftest=".length);
         for (const id of (process.env.SELFTEST_AVATARS || "").split(",").filter(Boolean)) {
           const t0 = Date.now();
           try {

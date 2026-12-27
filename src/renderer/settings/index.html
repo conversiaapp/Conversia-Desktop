@@ -26,11 +26,15 @@
       button.ghost { background:#eef2ff; color:#1d4ed8; }
       footer { position:sticky; bottom:0; display:flex; align-items:center; justify-content:space-between; padding:14px 26px; background:rgba(244,247,255,0.96); border-top:1px solid var(--line); }
       #msg { font-size:12.5px; color:var(--muted); }
-      .avatars { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+      .avatars { display:block; }
+      .av-group { margin:4px 0 14px; }
+      .av-group:last-child { margin-bottom:0; }
+      .av-group h3 { margin:0 0 8px; font-size:12px; font-weight:700; color:var(--muted); }
+      .av-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
       .av { position:relative; border:0; padding:0; border-radius:14px; background:#f1f5ff; box-shadow:0 0 0 1px var(--line); cursor:pointer; overflow:hidden; text-align:left; color:var(--ink); font:inherit; white-space:normal; }
       .av:hover { box-shadow:0 0 0 2px #93c5fd; }
       .av.selected { box-shadow:0 0 0 2px var(--blue); }
-      .av .img { position:relative; height:92px; overflow:hidden; display:flex; align-items:center; justify-content:center; background:linear-gradient(180deg,#f8fbff,#dfe9ff); }
+      .av .img { position:relative; aspect-ratio:4/5; overflow:hidden; display:flex; align-items:center; justify-content:center; background:linear-gradient(180deg,#f8fbff,#dfe9ff); }
       .av .img img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:center top; display:block; }
       .av .img span { font-size:30px; font-weight:800; color:#93a8d8; }
       .av .meta { padding:6px 8px 8px; }
@@ -62,7 +66,7 @@
       <section>
         <h2>Pilih avatar</h2>
         <div id="avatars" class="avatars"></div>
-        <p class="hint" id="avatar-hint">Mao sudah terpasang. Avatar lain diunduh sekali dari server Conversia saat dipilih, lalu bisa dipakai offline.</p>
+        <p class="hint" id="avatar-hint">Mao sudah terpasang. Avatar lain diunduh sekali saat dipilih, lalu bisa dipakai offline. Kamu juga bisa ganti lewat klik kanan avatar, atau bilang "ganti jadi Ice Girl".</p>
       </section>
 
       <section>
@@ -102,7 +106,7 @@
       <section>
         <h2>Server</h2>
         <label class="field">Alamat backend Conversia <input id="backendUrl" type="text" /></label>
-        <label class="field">Alamat aplikasi web Conversia <input id="frontendUrl" type="text" /></label>
+        <label class="field">Sumber file avatar <input id="frontendUrl" type="text" /></label>
         <p class="hint">Ubah ini untuk memakai server produksi. Setelah mengganti backend, masuk ulang dengan Google.</p>
       </section>
     </main>

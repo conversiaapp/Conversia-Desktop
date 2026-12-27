@@ -23,42 +23,25 @@ const ANIM_PACKS = {
 };
 const packOf = (a) => (a.type === "3d" ? ANIM_PACKS[a.rig || "rpm"] : null);
 
+// The 8 avatars of Conversia Assistant, in the order the landing page
+// (conversia.digital/assistant) shows them: anime first, then the white-dress
+// Conversia 3D trio, then Ready Player Me. Keep ids, names and files in step
+// with Conversia-Frontend/src/lib/assistant/catalog.ts (the id is shared
+// through the user's account).
 // zoom/top: Live2D framing (model height in window heights, top offset).
+// group: picker section. trait: one line shown under the name.
 const CATALOG = [
-  { id: "mao_pro", type: "live2d", name: "Mao", bundled: "assets/live2d/mao_pro/mao_pro.model3.json", sizeMB: 9, zoom: 1.45, top: 0.16 },
-  { id: "shizuku", type: "live2d", name: "Shizuku", remote: "live2d-models/shizuku/runtime/shizuku.model3.json", sizeMB: 5, zoom: 0.78, top: 0.3 },
-  { id: "icegirl", type: "live2d", name: "Ice Girl", remote: "live2d-models/IceGirl/IceGIrl Live2D/IceGirl.model3.json", sizeMB: 21, zoom: 1.75, top: 0.14 },
-  { id: "fuxuan", type: "live2d", name: "Fu Xuan", remote: "live2d-models/fuxuan/fuxuan.model3.json", sizeMB: 29, zoom: 1.55, top: 0.15 },
-  { id: "nicole", type: "live2d", name: "Nicole", remote: "live2d-models/nicole/Nicole.model3.json", sizeMB: 27, zoom: 1.5, top: 0.15 },
-  ...[
-    ["1", "Amelia"],
-    ["2", "Isabella"],
-    ["3", "Sophia"],
-    ["4", "Olivia"],
-    ["5", "Emma"],
-    ["6", "Mia"],
-    ["7", "Ava"],
-    ["8", "Charlotte"],
-    ["9", "Lily"],
-    ["10", "Grace"],
-    ["11", "Chloe"],
-    ["12", "Ella"],
-  ].map(([n, name]) => ({ id: `girl${n}`, type: "3d", name, remote: `models/girl${n}.glb`, sizeMB: 3 })),
-  { id: "girl20", type: "3d", name: "Ella HD", remote: "models/girl20.glb", sizeMB: 18 },
-  // Conversia-Real (realistic avatars of /chat/conversia-real).
-  ...[
-    ["luna", "Luna", "white-dress-base1.glb", 44],
-    ["nova", "Nova", "white-dress-base0.glb", 43],
-    ["iris", "Iris", "white-dress-base2.glb", 27],
-    ["r0", "Rani", "uniform-complete-black1.glb", 26],
-    ["r1", "Sari", "uniform-black1.glb", 22],
-    ["r2", "Dewi", "uniform-brown1.glb", 22],
-    ["r3", "Maya", "uniform-complete-brown1.glb", 26],
-    ["r4", "Ayu", "fix.glb", 22],
-    ["r5", "Tari", "red-uniform-complete-black1.glb", 23],
-    ["r6", "Intan", "red-uniform-complete-brown1.glb", 23],
-  ].map(([id, name, file, sizeMB]) => ({ id: `real_${id}`, type: "3d", rig: "eve", real: true, name, remote: EVE + file, sizeMB })),
+  { id: "fuxuan", type: "live2d", group: "anime", name: "Fu Xuan", trait: "Bijak dan tenang", remote: "live2d-models/fuxuan/fuxuan.model3.json", sizeMB: 29, zoom: 1.55, top: 0.15 },
+  { id: "icegirl", type: "live2d", group: "anime", name: "Ice Girl", trait: "Lembut dan sabar", remote: "live2d-models/IceGirl/IceGIrl Live2D/IceGirl.model3.json", sizeMB: 21, zoom: 1.75, top: 0.14 },
+  { id: "mao_pro", type: "live2d", group: "anime", name: "Mao", trait: "Usil dan kreatif", bundled: "assets/live2d/mao_pro/mao_pro.model3.json", sizeMB: 9, zoom: 1.45, top: 0.16 },
+  { id: "real_luna", type: "3d", rig: "eve", real: true, group: "3d", name: "Luna", trait: "Kalem dan rapi", remote: EVE + "white-dress-base0.glb", sizeMB: 43 },
+  { id: "real_nova", type: "3d", rig: "eve", real: true, group: "3d", name: "Nova", trait: "Ceria dan sigap", remote: EVE + "white-dress-base1.glb", sizeMB: 44 },
+  { id: "real_iris", type: "3d", rig: "eve", real: true, group: "3d", name: "Iris", trait: "Ramah dan teliti", remote: EVE + "white-dress-base2.glb", sizeMB: 27 },
+  { id: "girl6", type: "3d", rig: "rpm", group: "rpm", name: "Mia", trait: "Rajin dan to the point", remote: "models/girl6.glb", sizeMB: 3 },
+  { id: "girl3", type: "3d", rig: "rpm", group: "rpm", name: "Sophia", trait: "Energik dan cekatan", remote: "models/girl3.glb", sizeMB: 3 },
 ];
+
+const GROUPS = { anime: "Anime 2D", "3d": "Conversia 3D", rpm: "Ready Player Me" };
 
 const DEFAULT_ID = "mao_pro";
 const cacheRoot = () => path.join(app.getPath("userData"), "avatars");
@@ -68,13 +51,16 @@ const doneMarker = (id) => path.join(cacheRoot(), id, ".complete");
 function isInstalled(a) {
   if (a.bundled) return true;
   if (!fs.existsSync(doneMarker(a.id))) return false;
+  // The main file must be there too: in 1.0 "Luna" and "Nova" pointed at each
+  // other's model, so an old cache may hold the wrong one.
+  if (!fs.existsSync(path.join(cacheRoot(), a.id, ...a.remote.split("/")))) return false;
   if (a.type === "3d") return fs.existsSync(doneMarker(packOf(a).marker));
   return true;
 }
 
 const ROOT = path.join(__dirname, "..", "..");
 function thumbFor(a) {
-  const rel = `assets/thumbs/${a.id}.png`;
+  const rel = `assets/thumbs/${a.id}.webp`;
   return fs.existsSync(path.join(ROOT, rel)) ? `conversia-app://bundle/${rel}` : null;
 }
 
@@ -85,6 +71,9 @@ function list() {
     type: a.type,
     real: !!a.real,
     name: a.name,
+    trait: a.trait,
+    group: a.group,
+    groupLabel: GROUPS[a.group],
     sizeMB: a.sizeMB,
     installed: isInstalled(a),
     selected: a.id === selected,
@@ -218,4 +207,12 @@ function remove(id) {
   fs.rmSync(path.join(cacheRoot(), a.id), { recursive: true, force: true });
 }
 
-module.exports = { CATALOG, list, current, definition, install, remove, resolveCachePath, byId, isInstalled };
+/** Finds an avatar by spoken name ("ice girl", "luna", "fu xuan"). */
+function byName(name) {
+  const n = String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!n) return null;
+  return CATALOG.find((a) => a.name.toLowerCase().replace(/[^a-z0-9]/g, "") === n || a.id.replace(/[^a-z0-9]/g, "") === n) ||
+    CATALOG.find((a) => n.includes(a.name.toLowerCase().replace(/[^a-z0-9]/g, ""))) || null;
+}
+
+module.exports = { CATALOG, GROUPS, DEFAULT_ID, byName, list, current, definition, install, remove, resolveCachePath, byId, isInstalled };

@@ -1,19 +1,24 @@
 # Conversia Desktop
 
 **Avatar Conversia yang hidup di laptopmu.** Ajak ngobrol pakai suara atau ketik,
-dan dia bisa langsung mengurus PC kamu: kecilin suara, buka YouTube, pasang
+dan dia bisa langsung mengurus PC kamu: kecilin suara, putar video YouTube, pasang
 timer, cek baterai, ambil screenshot, dan banyak lagi.
 
+Aplikasi ini hanya berisi Conversia Assistant (avatar + pengaturannya), bukan
+seluruh website Conversia.
+
 <p>
-  <img src="assets/thumbs/mao_pro.png" width="72" alt="Mao" />
-  <img src="assets/thumbs/real_luna.png" width="72" alt="Luna" />
-  <img src="assets/thumbs/girl1.png" width="72" alt="Avatar 3D" />
-  <img src="assets/thumbs/real_nova.png" width="72" alt="Nova" />
-  <img src="assets/thumbs/fuxuan.png" width="72" alt="Fu Xuan" />
-  <img src="assets/thumbs/real_iris.png" width="72" alt="Iris" />
-  <img src="assets/thumbs/girl5.png" width="72" alt="Karakter 3D" />
-  <img src="assets/thumbs/nicole.png" width="72" alt="Nicole" />
+  <img src="assets/thumbs/fuxuan.webp" width="72" alt="Fu Xuan" />
+  <img src="assets/thumbs/icegirl.webp" width="72" alt="Ice Girl" />
+  <img src="assets/thumbs/mao_pro.webp" width="72" alt="Mao" />
+  <img src="assets/thumbs/real_luna.webp" width="72" alt="Luna" />
+  <img src="assets/thumbs/real_nova.webp" width="72" alt="Nova" />
+  <img src="assets/thumbs/real_iris.webp" width="72" alt="Iris" />
+  <img src="assets/thumbs/girl6.webp" width="72" alt="Mia" />
+  <img src="assets/thumbs/girl3.webp" width="72" alt="Sophia" />
 </p>
+
+📄 Dokumentasi: [CHANGELOG](CHANGELOG.md) · [Daftar perintah](docs/PERINTAH.md) · [Roadmap](docs/ROADMAP.md)
 
 ## ⬇️ Download
 
@@ -34,7 +39,9 @@ Persyaratan: Windows 10/11 64-bit, koneksi internet, mikrofon (opsional).
 | Kategori | Contoh perintah |
 |---|---|
 | 🔊 Suara & media | "kecilin suaranya", "volume 30", "mute", "lagu berikutnya", "pause" |
-| 🌐 Web & aplikasi | "buka youtube cari avengers doomsday", "buka notepad", "buka whatsapp" |
+| ▶️ YouTube | "putar lagu tulus" (langsung diputar), "cari kucing lucu di youtube", "buka yt, cari tutorial excel" |
+| 🌐 Web & aplikasi | "buka google", "buka notepad", "buka whatsapp", "putar hindia di spotify" |
+| 🎭 Avatar | "ganti jadi Ice Girl", "ganti avatar" (buka pilihan) |
 | ⏱️ Produktivitas | "pasang timer 10 menit", "catat beli susu", "screenshot layar" |
 | 💻 Info sistem | "baterai tinggal berapa?", "jam berapa sekarang?" |
 | 🔒 Daya | "kunci layar", "sleep", "matikan komputer" (selalu minta konfirmasi dulu) |
@@ -43,15 +50,24 @@ Persyaratan: Windows 10/11 64-bit, koneksi internet, mikrofon (opsional).
 Perintah PC yang umum dijalankan langsung di laptop, jadi tetap jalan walau
 koneksi ke server sedang lambat.
 
-## 🎭 28 avatar
+## 🎭 8 avatar
 
-Pilih lewat Tray → **Pengaturan**:
+Sama persis dengan halaman [conversia.digital/assistant](https://conversia.digital/assistant):
 
-- **10 Conversia Real**: Luna, Nova, Iris, Rani, Sari, Dewi, Maya, Ayu, Tari, Intan
-- **13 karakter 3D**
-- **5 anime 2D (Live2D)**: Mao, Shizuku, Ice Girl, Fu Xuan, Nicole
+- **Anime 2D**: Fu Xuan, Ice Girl, Mao
+- **Conversia 3D** (white dress): Luna, Nova, Iris
+- **Ready Player Me**: Mia, Sophia
 
-Mao sudah ikut di installer. Avatar lain diunduh sekali saat pertama dipilih.
+Cara ganti: klik kanan avatar → **Ganti avatar**, tombol 👤 di bawah avatar, Tray →
+**Ganti avatar**, Pengaturan, atau bilang "ganti jadi Luna". Mao sudah ikut di
+installer; avatar lain diunduh sekali saat pertama dipilih, lalu bisa offline.
+
+### Sama dengan versi web
+
+Setelah masuk, avatar, suara (gaya, jenis, dibacakan atau tidak) dan bahasa tersimpan di akun Conversia.
+Versi web di **app.conversia.digital/chat/assistant** memakai pengaturan yang sama: ganti di satu
+tempat, yang lain ikut (desktop mengecek tiap 2 menit dan saat Pengaturan dibuka). Tombol pintas,
+ukuran avatar, posisi jendela dan alamat server tetap per PC.
 
 ## 🔐 Privasi & keamanan
 
@@ -79,7 +95,7 @@ Server default ada di `config.default.json`:
 | | URL |
 |---|---|
 | Backend | `https://api.conversia.digital` |
-| Web app | `https://app.conversia.digital` |
+| Sumber file avatar | `https://app.conversia.digital` |
 
 Pengguna bisa mengubahnya di Tray → Pengaturan (misalnya ke server staging atau
 localhost untuk development).
@@ -96,7 +112,7 @@ localhost untuk development).
 | Login Google (loopback 127.0.0.1, fallback jendela login) | `src/main/auth.js` + backend `AuthController.js` |
 | Speech-to-text / text-to-speech | `POST /api/desktop/stt`, `POST /api/desktop/tts` |
 | Pengaturan (server, avatar, suara) | `src/renderer/settings/`, `src/main/settings.js` |
-| Polyfill `SpeechRecognition` untuk web app Conversia | `src/preload/webapp.js` |
+| Sinkron pengaturan dengan web (`GET/PUT /api/assistant/settings`) | `src/main/sync.js` + backend `AssistantSettingsController.js` |
 
 Nama tool di `src/main/skills/index.js` harus sama dengan `DESKTOP_TOOLS` di
 `Conversia-Backend/controller/DesktopAssistantController.js`.
@@ -108,11 +124,14 @@ npx electron . --selftest=<folder-output>
 ```
 
 Menyimpan screenshot jendela avatar dan pengaturan, lalu mencetak hasil beberapa
-skill. Profil yang dipakai terpisah dari profil asli.
+skill. Profil yang dipakai terpisah dari profil asli. Opsi:
+
+- `SELFTEST_AVATARS=fuxuan,real_luna`: unduh, pasang, dan potret avatar itu.
+- `SELFTEST_ASK="ganti jadi Ice Girl|putar lagu tulus"`: jalankan kalimat lewat asisten.
 
 ### Rilis versi baru
 
-1. Naikkan `version` di `package.json`, lalu `npm run dist`.
+1. Naikkan `version` di `package.json`, tulis perubahannya di `CHANGELOG.md`, lalu `npm run dist`.
 2. Buat release baru di GitHub (tag `v<versi>`) dan lampirkan
    `release/Conversia-Desktop-Setup-<versi>.exe`.
 3. Landing memakai `NEXT_PUBLIC_DESKTOP_DOWNLOAD_URL` untuk tombol download.

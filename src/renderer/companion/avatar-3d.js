@@ -69,6 +69,14 @@ export async function create3D(canvas, def, state) {
   const model = gltf.scene;
   scene.add(model);
 
+  // Eve hair looks streaky grey with a shiny material: make it matte (same
+  // fix as the landing page renders).
+  model.traverse((o) => {
+    if (o.isMesh && o.material && o.material.name === "hair") {
+      o.material.roughness = 0.95;
+      o.material.metalness = 0;
+    }
+  });
   const morphMeshes = [];
   model.traverse((o) => {
     o.frustumCulled = false;

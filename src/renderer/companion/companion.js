@@ -539,7 +539,7 @@ import { create3D } from "./avatar-3d.js";
 
   els.mic.addEventListener("click", () => toggleListen());
   els.type.addEventListener("click", () => (els.ask.hidden ? openAsk() : closeAsk()));
-  els.app.addEventListener("click", () => api.openWebapp());
+  els.app.addEventListener("click", () => api.avatarMenu());
   els.menu.addEventListener("click", () => api.menu());
 
   // ============================================================== events ===
@@ -554,6 +554,10 @@ import { create3D } from "./avatar-3d.js";
   api.onAction(({ name }) => setStatus("thinking", ACTION_LABELS[name] || "Mengerjakan..."));
   api.onSettings((s) => Object.assign(state, s));
   api.onResized(() => driver?.resize());
+  api.onDownload(({ name, progress }) => {
+    if (progress >= 1) setStatus(null);
+    else setStatus("thinking", `Mengunduh ${name} ${Math.round(progress * 100)}%`);
+  });
   api.onAvatar((def) => {
     loadAvatar(def).then(() => {
       showBubble(`Hai! Sekarang aku jadi ${def.name}. Gimana, lucu nggak?`);
@@ -577,8 +581,14 @@ import { create3D } from "./avatar-3d.js";
       api.firstRunDone();
       playMotion("greet");
       showBubble(
-        `Hai, aku Conversia! Aku tinggal di sini sekarang. Klik aku${hotkey ? ` atau tekan ${hotkey}` : ""} lalu bilang misalnya "kecilin suara" atau "buka Spotify". Aku juga bisa diseret ke mana aja.`,
-        s.auth.loggedIn ? undefined : { actions: loginActions(), sticky: true },
+        `Hai, aku Conversia! Aku tinggal di sini sekarang. Klik aku${hotkey ? ` atau tekan ${hotkey}` : ""} lalu bilang misalnya "kecilin suara" atau "putar lagu santai". Mau ganti teman? Ada 8 karakter yang bisa kamu pilih.`,
+        {
+          actions: [
+            { label: "Pilih avatar", onClick: () => api.avatarMenu() },
+            ...(s.auth.loggedIn ? [] : [{ label: "Masuk dengan Google", ghost: true, onClick: () => api.login() }]),
+          ],
+          sticky: true,
+        },
       );
     } else {
       showBubble(`Hai${name}! Klik aku kalau butuh sesuatu.`);

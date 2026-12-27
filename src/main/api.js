@@ -60,4 +60,4 @@ async function tts(text, style, voice) {
   return Buffer.from(await res.arrayBuffer());
 }
 
-module.exports = { assistant, stt, tts, ApiError };
+module.exports = { call, assistant, stt, tts, ApiError };

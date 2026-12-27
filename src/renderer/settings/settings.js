@@ -7,7 +7,7 @@
   function renderAuth(a) {
     auth = a;
     $("acct-name").textContent = a.loggedIn ? a.user?.name || "Sudah masuk" : "Belum masuk";
-    $("acct-email").textContent = a.loggedIn ? a.user?.email || "" : "Masuk untuk ngobrol bebas dan perintah suara.";
+    $("acct-email").textContent = a.loggedIn ? a.user?.email || "" : "Masuk untuk ngobrol bebas, perintah suara, dan pengaturan yang sama dengan web.";
     $("acct-btn").textContent = a.loggedIn ? "Keluar" : "Masuk dengan Google";
     $("acct-btn").className = a.loggedIn ? "ghost" : "";
   }
@@ -27,20 +27,41 @@
   });
   api.onAuth(renderAuth);
 
+  // Changed on another device (web app): show the new values.
+  api.onSynced(async () => {
+    const { settings } = await api.get();
+    fill(settings);
+    renderAvatars(await api.avatars());
+  });
+
   // ---------------------------------------------------------------- avatars
   let busyId = null;
   function renderAvatars(list) {
-    const grid = $("avatars");
-    grid.innerHTML = "";
+    const root = $("avatars");
+    root.innerHTML = "";
+    let grid = null;
+    let group = null;
     for (const a of list) {
+      if (a.group !== group) {
+        group = a.group;
+        const box = document.createElement("div");
+        box.className = "av-group";
+        const h = document.createElement("h3");
+        h.textContent = a.groupLabel;
+        grid = document.createElement("div");
+        grid.className = "av-grid";
+        box.append(h, grid);
+        root.appendChild(box);
+      }
       const b = document.createElement("button");
       b.type = "button";
       b.className = "av" + (a.selected ? " selected" : "") + (busyId === a.id ? " busy" : "");
       b.dataset.id = a.id;
       const img = a.thumb ? `<img src="${a.thumb}" alt="" />` : `<span>${a.name[0]}</span>`;
-      const sub = a.selected ? "Sedang dipakai" : a.installed ? "Terpasang" : `Unduh ${a.sizeMB} MB`;
-      b.innerHTML = `<div class="img">${img}</div><span class="badge">${a.real ? "REAL" : a.type === "3d" ? "3D" : "2D"}</span><div class="meta"><span class="name"></span><span class="sub">${sub}</span></div><i class="bar"></i>`;
+      const sub = a.selected ? "Sedang dipakai" : a.installed ? a.trait || "Terpasang" : `Unduh ${a.sizeMB} MB`;
+      b.innerHTML = `<div class="img">${img}</div><div class="meta"><span class="name"></span><span class="sub"></span></div><i class="bar"></i>`;
       b.querySelector(".name").textContent = a.name;
+      b.querySelector(".sub").textContent = sub;
       b.addEventListener("click", () => choose(a));
       grid.appendChild(b);
     }

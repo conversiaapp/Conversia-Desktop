@@ -9,5 +9,6 @@ contextBridge.exposeInMainWorld("conversiaSettings", {
   onAuth: (cb) => ipcRenderer.on("settings:auth", (_e, s) => cb(s)),
   avatars: () => ipcRenderer.invoke("avatars:list"),
   selectAvatar: (id) => ipcRenderer.invoke("avatars:select", id),
+  onSynced: (cb) => ipcRenderer.on("settings:synced", () => cb()),
   onAvatarProgress: (cb) => ipcRenderer.on("avatars:progress", (_e, p) => cb(p)),
 });
