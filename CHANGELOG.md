@@ -2,6 +2,102 @@
 
 Semua perubahan penting dicatat di sini. Format: versi terbaru di atas.
 
+## 1.4.0 — 27 Desember 2026
+
+### Avatar saat tidak dipakai
+- Pengaturan → Avatar → **Saat tidak dipakai**: pilih **Selalu tampil** (default, seperti
+  sebelumnya), **Tidur**, atau **Sembunyi**.
+- **Tidur**: setelah 15 detik sampai 30 menit tanpa dipakai (default 1 menit), avatar
+  meredup di tempatnya, berhenti melirik kursor, dan muncul "zZz". Avatar bangun saat
+  mouse diarahkan ke avatar, ada notifikasi, atau kamu bicara/mengetik.
+- **Sembunyi**: avatar pergi dari layar setelah waktu yang sama. Panggil lagi lewat
+  tombol pintas, klik ikon tray, atau notifikasi.
+- Avatar tidak tidur saat sedang bicara, mendengarkan, mengerjakan perintah, saat kolom
+  ketik terbuka, atau saat balon pesan masih tampil.
+
+### Notifikasi lewat avatar
+- Timer ("ingetin 10 menit lagi minum air") sekarang muncul di **balon avatar**: avatar
+  bangun atau muncul, melambai, balonnya bergoyang dengan cahaya biru, dan pesannya
+  dibacakan.
+- Bisa dimatikan (Pengaturan → Avatar → "Notifikasi lewat avatar"): notifikasi lalu
+  memakai notifikasi Windows biasa dan avatar tetap tidur/sembunyi. Klik notifikasinya
+  untuk memunculkan avatar.
+
+### Tombol pintas tampilkan / sembunyikan avatar
+- Tombol pintas baru, terpisah dari tombol bicara: **Alt+Shift+C** (default). Ubah atau
+  kosongkan di Pengaturan → Akun & aplikasi. Kalau tombolnya bentrok dengan tombol bicara
+  atau aplikasi lain, Pengaturan memberi tahu.
+- Menu tray menampilkan kedua tombol pintas yang aktif.
+
+### Fase 3, bagian 1: pengingat, cuaca, istirahat
+- **Pengingat di jam tertentu**: "ingetin jam 3 sore buat meeting", "ingatkan besok jam 7
+  pagi olahraga", "remind me at 9 pm to call mom". Lihat dengan "pengingat apa aja",
+  batalkan dengan "batalin pengingat meeting" atau "hapus semua pengingat".
+- **Timer dan pengingat tetap jalan setelah restart.** Disimpan di laptop
+  (`reminders.json`). Yang jatuh tempo saat aplikasi tertutup disampaikan saat aplikasi
+  dibuka ("Tadi jam 15.00 kamu minta diingatkan: meeting"), kecuali sudah lewat lebih
+  dari 12 jam.
+- Kalimat timer tanpa "untuk/buat" sekarang tetap dapat label: "ingetin 10 menit lagi
+  minum air" → "Waktunya: minum air!".
+- **Cuaca**: "cuaca di bandung", "cuaca hari ini", "besok hujan nggak". Dari Open-Meteo,
+  gratis tanpa API key; hanya nama kota yang dikirim. Kota default di Pengaturan → Avatar
+  → Pengingat & info.
+- **Ingatkan istirahat** (default mati): tiap 30 menit sampai 2 jam pemakaian tanpa jeda
+  5 menit, avatar mengajak istirahat (regangkan badan, istirahatkan mata, minum).
+- **Sapaan sesuai waktu**: "Selamat pagi/siang/sore/malam" saat aplikasi dibuka.
+- Otak AI (Conversia Cloud, OpenAI, Claude, dll.) juga bisa memakai pengingat, daftar,
+  batal, dan cuaca, karena daftar alat dikirim dari desktop.
+
+### Perbaikan keamanan perintah
+- Kalimat pengingat yang mengandung kata daya ("ingetin 10 menit lagi buat restart")
+  dulu bisa dibaca sebagai perintah restart. Sekarang selalu jadi pengingat; perintah
+  daya juga tetap meminta konfirmasi.
+
+### Lainnya
+- Menu tray: **Buka Conversia Assistant di web** (app.conversia.digital/assistant), halaman
+  Assistant yang baru (belajar, bikin konten, main, streaming). Desktop hanya berisi
+  Assistant; Conversia Business tetap di web.
+- Klik ikon tray sekarang selalu menampilkan/menyembunyikan avatar dan membangunkannya.
+
+## 1.3.0 — 27 Desember 2026
+
+### Avatar ikut menikmati musik
+- Saat laptop memutar lagu atau YouTube, avatar **bergoyang mengikuti ketukan**, muncul
+  equalizer kecil, dan not musik ♪ melayang di ketukan kuat.
+- Musik dikenali dari suara yang keluar di speaker (loopback). Suaranya dianalisis di
+  laptop saja, tidak direkam dan tidak dikirim ke mana pun. Suara avatar sendiri dan
+  suaramu saat bicara tidak dihitung.
+- Bisa dimatikan: Pengaturan → Avatar → Efek → "Ikut menikmati musik".
+
+### Bar volume dan info lagu
+- Saat avatar mengubah volume, muncul **bar volume** yang bergerak dari nilai lama ke
+  nilai baru (ada tampilan khusus untuk mute).
+- Saat memutar YouTube, muncul kartu "Memutar di YouTube" dengan judul lagunya.
+  Play, pause, next, dan previous menampilkan chip kecil.
+- Bisa dimatikan: Pengaturan → Avatar → Efek → "Tampilkan bar volume dan lagu yang diputar".
+
+### Mulut avatar anime bergerak saat bicara
+- Mulut Live2D (Mao, Fu Xuan, Ice Girl, dll.) membuka-menutup mengikuti suara, baik
+  suara Conversia Cloud, ElevenLabs, Fish Audio, OpenAI, maupun suara Windows. Gerakannya
+  dihaluskan supaya tidak patah-patah.
+
+### 5 bahasa
+- Bahasa: **Indonesia, English, 中文, 日本語, 한국어** (Pengaturan → Suara → Bahasa).
+- Avatar membalas dalam bahasa yang kamu pakai. Pengucapan suara Conversia Cloud dan
+  OpenAI mengikuti bahasanya. Suara Windows memilih suara yang sesuai bahasa kalau
+  terpasang di Windows.
+
+### Paket & pemakaian AI
+- Pengaturan → Akun sekarang menampilkan **paket**, kuota pesan AI dan menit suara bulan
+  ini, saldo top-up, dan grafik pemakaian harian. Tombol **Upgrade / Kelola paket**
+  membuka app.conversia.digital/billing.
+- Kalau kuota Conversia Cloud habis, avatar memberi tahu dan menampilkan tombol
+  **Lihat paket**. Perintah PC tetap jalan. API key sendiri dan Ollama tetap gratis.
+
+### Perbaikan
+- **Izin mikrofon selalu ditolak** di beberapa kondisi: pemeriksaan asal halaman salah
+  membaca alamat `conversia-app://`. Sudah diperbaiki.
+
 ## 1.2.0 — 27 Desember 2026 (Fase 2)
 
 ### Pengaturan baru, 8 bagian

@@ -20,6 +20,8 @@ contextBridge.exposeInMainWorld("conversia", {
   login: () => ipcRenderer.send("companion:login"),
   avatarMenu: () => ipcRenderer.send("companion:avatar-menu"),
   openSettings: () => ipcRenderer.send("companion:open-settings"),
+  openBilling: () => ipcRenderer.send("companion:open-billing"),
+  idleHide: () => ipcRenderer.send("companion:idle-hide"),
   onListen: on("companion:listen"),
   onSay: on("companion:say"),
   onAuth: on("companion:auth"),
@@ -28,4 +30,6 @@ contextBridge.exposeInMainWorld("conversia", {
   onResized: on("companion:resized"),
   onAvatar: on("companion:avatar"),
   onDownload: on("companion:download"),
+  onHud: on("companion:hud"),
+  onWake: on("companion:wake"),
 });

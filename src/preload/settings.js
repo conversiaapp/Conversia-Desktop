@@ -21,4 +21,6 @@ contextBridge.exposeInMainWorld("conversiaSettings", {
   updateFolder: (path, mode) => ipcRenderer.invoke("folders:update", path, mode),
   clearHistory: () => ipcRenderer.invoke("history:clear"),
   resetAll: () => ipcRenderer.invoke("settings:reset"),
+  billing: () => ipcRenderer.invoke("billing:get"),
+  openBilling: () => ipcRenderer.send("settings:open-billing"),
 });

@@ -20,7 +20,11 @@ export async function createLive2D(canvas, def, state) {
   // Lip-sync parameter: from the model's LipSync group, else the Cubism default.
   const settingsJson = model.internalModel.settings?.json || {};
   const lipGroup = (settingsJson.Groups || []).find((g) => g.Name === "LipSync");
-  const lipIds = lipGroup?.Ids?.length ? lipGroup.Ids : ["ParamMouthOpenY"];
+  // Only the "open" parameters follow loudness; MouthForm (smile/frown) stays
+  // with the motions, otherwise the mouth shape flickers with every syllable.
+  const lipIds = (lipGroup?.Ids?.length ? lipGroup.Ids : ["ParamMouthOpenY"]).filter((id) => !/Form$/i.test(id));
+  if (!lipIds.length) lipIds.push("ParamMouthOpenY");
+  let shown = 0; // smoothed mouth: opens fast, closes softly
 
   // Motion groups: idle plays by itself; everything else is for talking/taps.
   const groups = Object.entries(settingsJson.FileReferences?.Motions || {}).map(([name, list]) => ({ name, count: list.length }));
@@ -28,9 +32,12 @@ export async function createLive2D(canvas, def, state) {
 
   model.internalModel.on("beforeModelUpdate", () => {
     const core = model.internalModel.coreModel;
+    const target = Math.min(1, state.mouth * 1.1);
+    shown += (target - shown) * (target > shown ? 0.55 : 0.22);
+    if (!state.speaking && shown < 0.02) return; // idle: leave the mouth to the motions
     for (const id of lipIds) {
       try {
-        core.setParameterValueById(id, state.mouth);
+        core.setParameterValueById(id, shown);
       } catch {
         /* parameter missing on this model */
       }

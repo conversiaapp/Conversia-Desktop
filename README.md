@@ -42,7 +42,8 @@ Persyaratan: Windows 10/11 64-bit, koneksi internet, mikrofon (opsional).
 | ▶️ YouTube | "putar lagu tulus" (langsung diputar), "cari kucing lucu di youtube", "buka yt, cari tutorial excel" |
 | 🌐 Web & aplikasi | "buka google", "buka notepad", "buka whatsapp", "putar hindia di spotify" |
 | 🎭 Avatar | "ganti jadi Ice Girl", "ganti avatar" (buka pilihan) |
-| ⏱️ Produktivitas | "pasang timer 10 menit", "catat beli susu", "screenshot layar" |
+| ⏱️ Produktivitas | "pasang timer 10 menit", "ingetin jam 3 sore buat meeting", "pengingat apa aja", "catat beli susu", "screenshot layar" |
+| 🌦️ Cuaca | "cuaca di bandung", "besok hujan nggak" |
 | 💻 Info sistem | "baterai tinggal berapa?", "jam berapa sekarang?" |
 | 🔒 Daya | "kunci layar", "sleep", "matikan komputer" (selalu minta konfirmasi dulu) |
 | 📁 Folder | "cari file proposal", "baca catatan.txt lalu ringkas" (folder yang kamu bagikan) |
@@ -64,6 +65,7 @@ Semua ada di Tray → Pengaturan, dan semuanya punya default yang langsung jalan
 | Kepribadian | Nama avatar, panggilan, gaya Ceria / Kalem / Profesional / tulis sendiri |
 | Agent | Tugas beberapa langkah, batas langkah, kemampuan yang boleh dipakai |
 | Folder | Folder yang boleh dibaca atau diubah avatar |
+| Saat tidak dipakai (1.4) | Selalu tampil (default), Tidur (redup + "zZz"), atau Sembunyi setelah 15 detik sampai 30 menit; notifikasi lewat avatar atau Windows; tombol pintas tampilkan/sembunyikan (Alt+Shift+C) |
 
 Dengan otak AI dan suara dari penyedia sendiri, aplikasi bisa dipakai tanpa akun Conversia.
 Dengan Ollama atau LM Studio, obrolan tidak keluar dari laptop.
@@ -80,6 +82,19 @@ Cara ganti: klik kanan avatar → **Ganti avatar**, tombol 👤 di bawah avatar,
 **Ganti avatar**, Pengaturan, atau bilang "ganti jadi Luna". Mao sudah ikut di
 installer; avatar lain diunduh sekali saat pertama dipilih, lalu bisa offline.
 
+### Efek & bahasa (1.3)
+
+Avatar ikut bergoyang saat laptop memutar musik, menampilkan bar volume dan judul lagu
+YouTube, dan mulutnya bergerak saat bicara. Kedua efek bisa dimatikan di Pengaturan →
+Avatar → Efek. Bahasa: Indonesia, English, 中文, 日本語, 한국어.
+
+### Gratis vs paket
+
+Aplikasi, perintah PC, API key sendiri, dan AI lokal (Ollama, LM Studio) **gratis**.
+Kuota paket hanya dipakai untuk Conversia Cloud (otak AI, agent, suara): Gratis 300
+pesan + 10 menit/bulan, Plus Rp 59rb, Pro Rp 149rb, top-up Rp 25rb. Pemakaian terlihat
+di Pengaturan → Akun; beli di app.conversia.digital/billing.
+
 ### Sama dengan versi web
 
 Setelah masuk, avatar, suara Conversia (gaya, jenis, dibacakan atau tidak), bahasa, dan kepribadian tersimpan di akun Conversia.
@@ -89,10 +104,15 @@ ukuran avatar, posisi jendela, alamat server, API key, otak AI, dan folder tetap
 
 ## 🔐 Privasi & keamanan
 
+- Efek musik membaca suara yang keluar di speaker dan menganalisisnya di laptop saja.
+  Suara itu tidak direkam dan tidak dikirim.
+
 - Login memakai akun Google lewat browser biasa. Token disimpan terenkripsi
   dengan Windows (`safeStorage`).
 - Mikrofon hanya aktif saat kamu menekan tombol mic atau mengklik avatar.
 - Shutdown, restart, sleep, dan menimpa file meminta konfirmasi dulu.
+- Cuaca: hanya nama kota yang dikirim ke Open-Meteo (gratis, tanpa akun). Pengingat
+  disimpan di laptop (`reminders.json`), tidak dikirim ke mana pun.
 - API key penyedia lain disimpan terenkripsi di laptop (`secrets.bin`), tidak pernah
   dikirim ke server Conversia, dan Pengaturan hanya menampilkan 4 karakter terakhirnya.
 - Avatar hanya bisa membuka folder yang kamu bagikan; jalur di luar folder itu ditolak.
@@ -161,6 +181,7 @@ skill. Profil yang dipakai terpisah dari profil asli. Opsi:
 - `SELFTEST_SETTINGS='{"llmProvider":"custom",...}'`: pengaturan untuk kalimat di atas
   (misalnya otak AI tiruan di localhost untuk menguji loop agent).
 - `SELFTEST_TABS=1`: potret setiap bagian Pengaturan.
+- `SELFTEST_IDLE=17000`: tunggu sekian ms, laporkan status tidur/sembunyi avatar, lalu jalankan timer 2 detik dan laporkan notifikasinya lewat avatar atau Windows (`idle.png`, `notify.png`).
 - `SELFTEST_SETTINGS_JS=<file.js>`: jalankan skrip di jendela Pengaturan dan cetak hasilnya.
 
 ### Rilis versi baru

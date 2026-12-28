@@ -117,8 +117,8 @@ async function speakWith(provider, text) {
           response_format: "mp3",
           instructions:
             s.voiceStyle === "cute"
-              ? "Speak like a cute, cheerful young woman, bright and warm. Use natural Indonesian pronunciation for Indonesian text."
-              : "Speak warmly and naturally. Use natural Indonesian pronunciation for Indonesian text.",
+              ? "Speak like a cute, cheerful young woman, bright and warm. Use native pronunciation for the language of the text (Indonesian, English, Mandarin, Japanese or Korean)."
+              : "Speak warmly and naturally, with native pronunciation for the language of the text.",
         },
         binary: true,
       });
@@ -165,7 +165,7 @@ async function transcribeWith(provider, bytes, mime = "audio/webm") {
   if (provider === "openai") {
     form.append("model", "gpt-4o-mini-transcribe");
     form.append("language", s.language);
-    form.append("prompt", "Perintah suara untuk asisten desktop Conversia. Istilah: volume, suara, buka, YouTube, Spotify, putar.");
+    if (s.language === "id") form.append("prompt", "Perintah suara untuk asisten desktop Conversia. Istilah: volume, suara, buka, YouTube, Spotify, putar.");
     const data = await post("https://api.openai.com/v1/audio/transcriptions", { headers: { Authorization: `Bearer ${key("openai")}` }, form });
     return String(data?.text || "").trim();
   }

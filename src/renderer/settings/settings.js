@@ -88,6 +88,11 @@
     }
     $("steps-label").textContent = `${S.agentMaxSteps} langkah`;
     $("persona-custom").hidden = S.personality !== "custom";
+    $("idle-after").hidden = S.avatarIdle === "always";
+    const key = String(S.showHotkey || "").replace("CommandOrControl", "Ctrl");
+    $("show-hotkey-note").textContent = key
+      ? `Tampilkan atau sembunyikan avatar kapan saja dengan ${key} (ubah di tab Akun).`
+      : "Tombol pintas untuk menampilkan avatar sedang mati (atur di tab Akun).";
   }
 
   function valueOf(el) {
@@ -111,6 +116,12 @@
     const before = S;
     S = res.settings;
     if ("hotkey" in patch) $("hotkey-hint").textContent = res.hotkeyOk ? "" : "Tombol pintas tidak valid atau sudah dipakai aplikasi lain.";
+    if ("showHotkey" in patch)
+      $("show-hotkey-hint").textContent = res.showHotkeyOk
+        ? "Contoh: Alt+Shift+C, CommandOrControl+Alt+A. Kosongkan untuk mematikan."
+        : S.showHotkey === S.hotkey
+          ? "Tombol ini sudah dipakai untuk bicara. Pilih kombinasi lain."
+          : "Tombol pintas tidak valid atau sudah dipakai aplikasi lain.";
     if (before.ttsProvider !== S.ttsProvider) renderTts();
     if (before.llmProvider !== S.llmProvider) renderLlm();
     fillAll();
@@ -395,6 +406,7 @@
       ["Suara jawaban", S.ttsProvider === "windows" ? "Dibuat di laptop ini" : lab("tts", S.ttsProvider)],
       ["Isi file dari folder", S.folders?.length ? `Hanya saat diminta, ke ${lab("llm", S.llmProvider)}` : "Tidak ada folder dibagikan"],
       ["Perintah sederhana (volume, buka aplikasi)", "Dikerjakan di laptop ini"],
+      ["Suara yang diputar laptop (efek musik)", S.musicReact ? "Hanya diukur di laptop, tidak direkam" : "Tidak dipakai"],
     ];
     if (S.llmFallback && S.llmProvider !== "conversia") rows.push(["Kalau otak pilihan gagal", "Conversia Cloud"]);
     $("flow").innerHTML = rows.map(([a, b]) => `<li><span>${esc(a)}</span><span>${esc(b)}</span></li>`).join("");
@@ -428,7 +440,54 @@
     if (S.llmProvider === "conversia") renderLlm();
   }
   $("acct-btn").addEventListener("click", () => (auth.loggedIn ? api.logout() : api.login()));
-  api.onAuth(renderAuth);
+
+  // ------------------------------------------------- plan & AI usage ---
+  const num = (n) => new Intl.NumberFormat("id-ID").format(Math.round(n));
+  function meter(label, used, total, unit) {
+    const pct = total ? Math.min(100, (used / total) * 100) : 100;
+    const tone = total && pct >= 90 ? "full" : total && pct >= 70 ? "warn" : "";
+    return `<div class="meter"><div class="meter-top"><span>${esc(label)}</span><b>${num(used)}${
+      total === null ? "" : " / " + num(total)
+    } ${esc(unit)}</b></div><div class="meter-bar"><i class="${tone}" style="width:${pct}%"></i></div></div>`;
+  }
+  async function renderPlan() {
+    const box = $("plan");
+    if (!auth?.loggedIn) {
+      box.innerHTML = '<p class="hint">Masuk untuk melihat paket dan pemakaian Conversia Cloud.</p>';
+      return;
+    }
+    const b = await api.billing();
+    if (!b || b.error) {
+      box.innerHTML = `<p class="hint">${
+        b?.error === "old_server" ? "Server yang tersambung belum punya fitur paket." : "Pemakaian belum bisa dimuat. Coba lagi nanti."
+      }</p>`;
+      return;
+    }
+    const until = b.plan.periodEnd ? "Aktif sampai " + new Date(b.plan.periodEnd).toLocaleDateString("id-ID", { day: "numeric", month: "long" }) : b.plan.source === "role" ? "Termasuk akun bisnis" : "Gratis";
+    const days = b.days || [];
+    const max = Math.max(5, ...days.map((d) => d.messages));
+    const [y, m] = String(b.month || "").split("-").map(Number);
+    const count = y ? new Date(y, m, 0).getDate() : 30;
+    const today = new Date().getDate();
+    const byDay = new Map(days.map((d) => [Number(d.day.slice(8, 10)), d]));
+    const bars = Array.from({ length: count }, (_, i) => {
+      const d = byDay.get(i + 1);
+      const h = d ? Math.max(4, (d.messages / max) * 100) : 4;
+      return `<i class="${i + 1 === today ? "today" : ""}" style="height:${h}%" title="${i + 1}: ${d ? d.messages : 0} pesan"></i>`;
+    }).join("");
+    box.innerHTML = `<div class="plan-head"><span><b>${esc(b.plan.name)}</b><small class="hint" style="margin:0">${esc(until)}</small></span><button class="btn" id="plan-up" type="button">${
+      b.plan.id === "free" ? "Upgrade" : "Kelola paket"
+    }</button></div>
+      ${meter("Pesan AI bulan ini", b.used.messages - b.used.fromTopup.messages, b.allowance.messages, "pesan")}
+      ${meter("Suara bulan ini", (b.used.voiceSeconds - b.used.fromTopup.voiceSeconds) / 60, b.allowance.voiceSeconds === null ? null : b.allowance.voiceSeconds / 60, "menit")}
+      <p class="hint">Saldo top-up: ${num(b.topup.messages)} pesan, ${num(b.topup.voiceSeconds / 60)} menit suara</p>
+      <div class="spark" aria-label="Pesan AI per hari bulan ini">${bars}</div>`;
+    $("plan-up").addEventListener("click", () => api.openBilling());
+  }
+  api.onAuth((a) => {
+    renderAuth(a);
+    renderPlan();
+  });
 
   // ---------------------------------------------------------------- tabs --
   $("nav").addEventListener("click", (e) => {
@@ -437,6 +496,7 @@
     for (const x of document.querySelectorAll("nav button")) x.classList.toggle("on", x === b);
     for (const t of document.querySelectorAll(".tab")) t.classList.toggle("on", t.id === `tab-${b.dataset.tab}`);
     document.querySelector("main").scrollTop = 0;
+    if (b.dataset.tab === "akun") renderPlan();
   });
 
   // ------------------------------------------------------------- avatars --

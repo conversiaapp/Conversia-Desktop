@@ -31,6 +31,13 @@ async function call(pathname, { method = "POST", json, body, headers = {}, timeo
       auth.setToken(null);
       throw new ApiError("not_logged_in", 401);
     }
+    if (res.status === 402) {
+      // Conversia Cloud quota used up for this month (backend billing/usage.js).
+      const data = await res.json().catch(() => ({}));
+      const err = new ApiError("quota_exceeded", 402);
+      err.kind = data.kind || "messages";
+      throw err;
+    }
     if (!res.ok) throw new ApiError(`http_${res.status}`, res.status);
     return raw ? res : res.json();
   } catch (e) {
@@ -60,4 +67,13 @@ async function tts(text, style, voice) {
   return Buffer.from(await res.arrayBuffer());
 }
 
-module.exports = { call, assistant, stt, tts, ApiError };
+// Plan, quota left and this month's daily usage (shown in Pengaturan > Akun).
+async function billing() {
+  const [me, usage] = await Promise.all([
+    call("/api/billing/me", { method: "GET", timeout: 15000 }),
+    call("/api/billing/usage", { method: "GET", timeout: 15000 }).catch(() => null),
+  ]);
+  return { ...me, days: usage?.days || [], month: usage?.month };
+}
+
+module.exports = { call, assistant, stt, tts, billing, ApiError };

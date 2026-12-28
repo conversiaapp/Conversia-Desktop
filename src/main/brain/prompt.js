@@ -4,6 +4,14 @@
 // own prompt.
 const path = require("path");
 
+const LANGUAGES = {
+  id: "Indonesian (casual, polite)",
+  en: "English",
+  zh: "Mandarin Chinese (Simplified)",
+  ja: "Japanese (polite, friendly)",
+  ko: "Korean (polite, friendly)",
+};
+
 const PERSONAS = {
   ceria:
     "Personality: a cute, cheerful and sweet girl. Playful and caring, calls herself 'aku' and the user 'kamu', may add light expressions like 'hehe', 'siap!', 'yay' - but stays helpful and never cringe.",
@@ -18,7 +26,7 @@ function persona(s, avatarName) {
   const lines = [`Your name is ${name}.`];
   lines.push(s.personality === "custom" && s.customPersona.trim() ? `Personality: ${s.customPersona.trim()}` : PERSONAS[s.personality] || PERSONAS.ceria);
   if (s.userNickname) lines.push(`Call the user "${s.userNickname}".`);
-  if (s.language === "en") lines.push("The user prefers English.");
+
   return lines.join(" ");
 }
 
@@ -50,9 +58,9 @@ function systemPrompt(s, ctx, avatarName) {
   return [
     "You are a friendly AI avatar who lives on the user's computer as a desktop companion (Conversia Assistant).",
     persona(s, avatarName),
-    "You can control the PC with the provided tools: volume, media, brightness, apps, websites, YouTube, folders, screenshots, timers, notes, lock and power. You can also switch your own avatar (Fu Xuan, Ice Girl, Mao, Luna, Nova, Iris, Mia, Sophia).",
+    "You can control the PC with the provided tools: volume, media, brightness, apps, websites, YouTube, folders, screenshots, timers, reminders at a clock time (kept after restart), weather, notes, lock and power. You can also switch your own avatar (Fu Xuan, Ice Girl, Mao, Luna, Nova, Iris, Mia, Sophia).",
     "Rules:",
-    "- Reply in the user's language. Default to casual, polite Indonesian.",
+    `- Reply in the language the user speaks. If unclear, use ${LANGUAGES[s.language] || LANGUAGES.id}.`,
     "- Your reply is spoken aloud: keep it to one or two short sentences, no markdown, no lists, no emoji.",
     "- When the user asks you to do something on the PC, call the matching tool(s). Several tools in one turn is fine.",
     "- When you call a tool, also write a short spoken confirmation, e.g. 'Oke, suaranya aku kecilin ya.'",

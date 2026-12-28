@@ -1,6 +1,7 @@
 /* Conversia desktop companion: an avatar (Live2D or 3D) that listens, talks and acts. */
 import { createLive2D } from "./avatar-live2d.js";
 import { create3D } from "./avatar-3d.js";
+import { createEffects } from "./effects.js";
 
 (() => {
   const api = window.conversia;
@@ -20,6 +21,9 @@ import { create3D } from "./avatar-3d.js";
     type: $("btn-type"),
     app: $("btn-app"),
     menu: $("btn-menu"),
+    hud: $("hud"),
+    eq: $("eq"),
+    notes: $("notes"),
   };
 
   const state = {
@@ -32,6 +36,11 @@ import { create3D } from "./avatar-3d.js";
     voiceVolume: 0.9,
     followCursor: true,
     lockPosition: false,
+    musicReact: true,
+    actionHud: true,
+    avatarIdle: "always", // "always" | "sleep" | "hide"
+    idleSeconds: 60,
+    asleep: false,
     busy: false,
     listening: false,
     speaking: false,
@@ -61,7 +70,7 @@ import { create3D } from "./avatar-3d.js";
       const d = def.type === "3d" ? await create3D(canvas, def, state) : await createLive2D(canvas, def, state);
       if (seq !== loadSeq) return d.destroy();
       driver = d;
-      window.__conversiaAvatar = { driver, def }; // for dev tooling (snapshots)
+      window.__conversiaAvatar = { driver, def, state, speak: (t) => speak(t), playMp3: (b) => playMp3(b) }; // for dev tooling (snapshots)
     } catch (e) {
       console.error("avatar failed to load", e);
       if (seq === loadSeq) showBubble(`Avatar ${def.name} gagal dimuat. Coba pilih avatar lain di Pengaturan.`);
@@ -83,7 +92,7 @@ import { create3D } from "./avatar-3d.js";
 
   // Eyes follow the mouse anywhere on screen.
   setInterval(async () => {
-    if (!driver || !state.followCursor) return;
+    if (!driver || !state.followCursor || state.asleep) return;
     const c = await api.cursor();
     const d = driver; // may have been swapped while awaiting
     if (c && d) d.focus(c.x, c.y);
@@ -121,6 +130,7 @@ import { create3D } from "./avatar-3d.js";
     const interactive = onUi || onAvatar || !els.ask.hidden;
     setIgnore(!interactive);
     setHover(onUi || onAvatar);
+    if (onUi || onAvatar) poke("mouse");
   });
   document.addEventListener("mouseleave", () => {
     if (!drag) {
@@ -164,12 +174,46 @@ import { create3D } from "./avatar-3d.js";
     if (overModel(e.clientX, e.clientY)) api.menu();
   });
 
+  // ================================================== idle: sleep / hide ===
+  // After idleSeconds without use the avatar dozes in place ("sleep") or leaves
+  // the screen ("hide"). Hovering, a notification, the shortcut or the tray wakes it.
+  let lastActive = Date.now();
+  const idleLog = (window.__conversiaIdle = { slept: 0, woke: [] }); // for the dev self-test
+  function poke(reason = "use") {
+    lastActive = Date.now();
+    if (state.asleep) {
+      state.asleep = false;
+      document.body.classList.remove("asleep");
+      idleLog.woke.push(reason);
+    }
+  }
+  setInterval(() => {
+    if (state.avatarIdle === "always" || state.asleep) return;
+    if (state.busy || state.listening || state.speaking || !els.ask.hidden || drag) return;
+    if (!els.bubble.hidden && !els.bubble.dataset.sticky) return; // let the bubble be read first
+    if (Date.now() - lastActive < state.idleSeconds * 1000) return;
+    if (state.avatarIdle === "hide") {
+      lastActive = Date.now();
+      hideBubble();
+      api.idleHide();
+    } else {
+      state.asleep = true;
+      idleLog.slept++;
+      document.body.classList.add("asleep");
+      hideBubble();
+    }
+  }, 1000);
+
   // ============================================================ bubble =====
   let bubbleTimer = null;
   function showBubble(text, { user = false, actions = null, sticky = false } = {}) {
     clearTimeout(bubbleTimer);
+    poke("bubble");
+    if (sticky) els.bubble.dataset.sticky = "1";
+    else delete els.bubble.dataset.sticky;
     els.bubbleText.textContent = text;
     els.bubble.classList.toggle("user", user);
+    els.bubble.classList.remove("notify");
     els.bubbleActions.innerHTML = "";
     els.bubbleActions.hidden = !actions;
     if (actions) {
@@ -215,6 +259,10 @@ import { create3D } from "./avatar-3d.js";
     els.status.hidden = false;
   }
 
+  const upgradeActions = () => [
+    { label: "Lihat paket", onClick: () => api.openBilling() },
+    { label: "Nanti", ghost: true, onClick: () => {} },
+  ];
   const loginActions = () => [
     { label: "Masuk dengan Google", onClick: () => api.login() },
     { label: "Nanti", ghost: true, onClick: () => {} },
@@ -308,8 +356,35 @@ import { create3D } from "./avatar-3d.js";
       if (!("speechSynthesis" in window)) return resolve();
       const u = new SpeechSynthesisUtterance(text);
       const voices = speechSynthesis.getVoices();
-      const female = /(zira|gadis|aria|jenny|hazel|susan|eva|catherine|linda|heera|female|wanita)/i;
+      const female = /(zira|gadis|aria|jenny|hazel|susan|eva|catherine|linda|heera|huihui|xiaoxiao|yaoyao|haruka|ayumi|nanami|heami|sunhi|female|wanita)/i;
       const cute = state.voiceStyle === "cute";
+      const LANG = { id: "id-ID", en: "en-US", zh: "zh-CN", ja: "ja-JP", ko: "ko-KR" };
+      // Text in Chinese/Japanese/Korean script gets a voice for that script.
+      const lang =
+        /[\u3040-\u30ff]/.test(text) ? "ja" : /[\uac00-\ud7af]/.test(text) ? "ko" : /[\u4e00-\u9fff]/.test(text) ? (state.language === "ja" ? "ja" : "zh") : state.language || "id";
+      if (lang !== "id") {
+        const prefix = new RegExp("^" + lang + "(-|_)", "i");
+        const v = voices.find((x) => prefix.test(x.lang) && female.test(x.name)) || voices.find((x) => prefix.test(x.lang));
+        u.lang = v?.lang || LANG[lang] || "en-US";
+        if (v) u.voice = v;
+        u.rate = state.speechRate;
+        u.pitch = cute ? 1.25 : 1;
+        u.volume = state.voiceVolume;
+        const t0 = performance.now();
+        fakeMouthTimer = setInterval(() => {
+          const t = (performance.now() - t0) / 1000;
+          state.mouth = 0.15 + 0.55 * Math.abs(Math.sin(t * 11)) * (0.6 + 0.4 * Math.random());
+        }, 60);
+        const end = () => {
+          clearInterval(fakeMouthTimer);
+          state.mouth = 0;
+          resolve();
+        };
+        u.onend = end;
+        u.onerror = end;
+        speechSynthesis.speak(u);
+        return;
+      }
       // Windows has no female Indonesian voice; for "cewek lucu" a female
       // voice with a raised pitch beats a male Indonesian one.
       const voice = cute
@@ -376,6 +451,7 @@ import { create3D } from "./avatar-3d.js";
     setStatus(null);
     if (res?.error) {
       if (res.error === "not_logged_in") showBubble("Sesi login habis. Masuk lagi ya.", { actions: loginActions(), sticky: true });
+      else if (res.error === "quota_exceeded") showBubble("Menit suara Conversia Cloud bulan ini habis. Ketik perintahnya dulu ya, atau upgrade paket.", { actions: upgradeActions(), sticky: true });
       else if (res.error === "no_key") showBubble("API key untuk pengenal suara belum diisi. Cek Pengaturan, bagian Suara.");
       else if (res.error === "http_404") showBubble("Server Conversia belum punya fitur suara desktop. Sementara ketik perintahnya ya (tombol keyboard di bawah).");
       else showBubble("Maaf, suaranya gagal dikenali. Coba lagi ya.");
@@ -512,11 +588,19 @@ import { create3D } from "./avatar-3d.js";
     state.busy = false;
     setStatus(null);
     const reply = res?.reply || "Hmm, aku belum tahu jawabannya.";
-    showBubble(reply, res?.needsLogin ? { actions: loginActions(), sticky: true } : undefined);
+    showBubble(
+      reply,
+      res?.needsLogin
+        ? { actions: loginActions(), sticky: true }
+        : res?.needsUpgrade
+          ? { actions: upgradeActions(), sticky: true }
+          : undefined,
+    );
     speak(reply);
   }
 
   function openAsk() {
+    poke();
     els.ask.hidden = false;
     document.body.classList.add("typing");
     setIgnore(false);
@@ -551,16 +635,36 @@ import { create3D } from "./avatar-3d.js";
   els.menu.addEventListener("click", () => api.menu());
 
   // ============================================================== events ===
-  api.onListen(() => toggleListen());
-  api.onSay(({ text, speak: doSpeak }) => {
+  api.onListen(() => {
+    poke();
+    toggleListen();
+  });
+  api.onSay(({ text, speak: doSpeak, notify }) => {
     showBubble(text);
+    if (notify) {
+      els.bubble.classList.remove("notify");
+      void els.bubble.offsetWidth;
+      els.bubble.classList.add("notify");
+      playMotion("greet");
+    }
     if (doSpeak) speak(text);
   });
+  api.onWake(() => poke("shown"));
   api.onAuth((auth) => {
     state.auth = auth;
   });
   api.onAction(({ name }) => setStatus("thinking", ACTION_LABELS[name] || "Mengerjakan..."));
-  api.onSettings((s) => Object.assign(state, s));
+  const effects = createEffects(state, els);
+  api.onHud((h) => {
+    poke();
+    effects.hud(h);
+  });
+  api.onSettings((s) => {
+    Object.assign(state, s);
+    if (s.avatarIdle === "always") poke();
+    else lastActive = Date.now(); // count from the change, not from the last use
+    effects.apply();
+  });
   api.onResized(() => driver?.resize());
   api.onDownload(({ name, progress }) => {
     if (progress >= 1) setStatus(null);
@@ -580,6 +684,7 @@ import { create3D } from "./avatar-3d.js";
       auth: s.auth,
       ...s.voice,
     });
+    effects.apply();
     await loadAvatar(s.avatar);
     const name = s.auth.user?.name ? `, ${String(s.auth.user.name).split(/[ @_]/)[0]}` : "";
     const hotkey = (s.hotkey || "").replace("CommandOrControl", "Ctrl").replace("Space", "Spasi");
@@ -597,7 +702,15 @@ import { create3D } from "./avatar-3d.js";
         },
       );
     } else {
-      showBubble(`Hai${name}! Klik aku kalau butuh sesuatu.`);
+      const h = new Date().getHours();
+      const part = h < 4 || h >= 18 ? "malam" : h < 11 ? "pagi" : h < 15 ? "siang" : "sore";
+      const tip = {
+        pagi: "Mau aku putarkan lagu buat mulai hari?",
+        siang: "Jangan lupa makan siang ya.",
+        sore: "Tinggal sedikit lagi, semangat!",
+        malam: h >= 22 || h < 4 ? "Sudah malam, jangan begadang terus ya." : "Santai dulu, mau dengar lagu?",
+      }[part];
+      showBubble(`Selamat ${part}${name}! ${tip}`);
     }
   })();
 })();

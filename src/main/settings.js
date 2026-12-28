@@ -30,6 +30,8 @@ const OPTIONS = {
   voiceName: ["nova", "shimmer", "coral"],
   openaiVoice: ["nova", "shimmer", "coral", "alloy", "sage", "ballad"],
   historyDays: [0, 1, 7, 30],
+  avatarIdle: ["always", "sleep", "hide"],
+  breakEveryMin: [0, 30, 45, 60, 90, 120],
 };
 
 const DEFAULT_MODELS = {
@@ -56,6 +58,14 @@ const BUILT_IN = {
   avatarScale: 1,
   followCursor: true,
   lockPosition: false,
+  musicReact: true, // sway and show notes while the PC plays music (local loopback, never recorded)
+  actionHud: true, // volume bar / "now playing" next to the avatar
+  avatarIdle: "always", // when nobody uses it: "always" stays, "sleep" dozes in place, "hide" leaves the screen
+  idleSeconds: 60, // how long without use before sleep/hide
+  notifyViaAvatar: true, // timers and reminders appear in the avatar's bubble (off = Windows notification)
+  showHotkey: "Alt+Shift+C", // show / hide the avatar
+  breakEveryMin: 0, // remind to take a break after N minutes of continuous use (0 = off)
+  weatherCity: "", // default city for "cuaca hari ini"
   companionBounds: null,
   // ---- voice: listening (speech-to-text)
   sttProvider: "conversia",
@@ -144,16 +154,22 @@ function validate(next, cur) {
   next.frontendUrl = cleanUrl(next.frontendUrl, cur.frontendUrl);
   next.assetsUrl = cleanUrl(next.assetsUrl, cur.assetsUrl);
   next.avatarScale = num(next.avatarScale, 0.5, 2, 1);
-  next.language = /^[a-z]{2}$/.test(next.language) ? next.language : "id";
+  next.language = ["id", "en", "zh", "ja", "ko"].includes(next.language) ? next.language : "id";
   for (const key of ["sttProvider", "ttsProvider", "llmProvider", "personality", "voiceStyle", "voiceName", "openaiVoice"]) {
     next[key] = oneOf(key, next[key], BUILT_IN[key]);
   }
   next.historyDays = oneOf("historyDays", Number(next.historyDays), BUILT_IN.historyDays);
+  next.avatarIdle = oneOf("avatarIdle", next.avatarIdle, BUILT_IN.avatarIdle);
+  next.idleSeconds = Math.round(num(next.idleSeconds, 10, 3600, 60));
+  next.breakEveryMin = oneOf("breakEveryMin", Number(next.breakEveryMin), BUILT_IN.breakEveryMin);
+  next.weatherCity = text(next.weatherCity, 60).trim();
+  next.hotkey = text(next.hotkey, 60).trim();
+  next.showHotkey = text(next.showHotkey, 60).trim();
   next.cloudVoice = next.ttsProvider !== "windows";
   next.speechRate = num(next.speechRate, 0.8, 1.3, 1);
   next.voiceVolume = num(next.voiceVolume, 0.2, 1, 0.9);
   next.agentMaxSteps = Math.round(num(next.agentMaxSteps, 1, 12, 6));
-  for (const k of ["followCursor", "lockPosition", "voiceReplies", "llmFallback", "agentEnabled", "confirmRisky", "launchAtStartup"]) {
+  for (const k of ["followCursor", "lockPosition", "musicReact", "actionHud", "voiceReplies", "llmFallback", "agentEnabled", "confirmRisky", "launchAtStartup", "notifyViaAvatar"]) {
     next[k] = !!next[k];
   }
   next.elevenVoiceId = text(next.elevenVoiceId, 64).trim();

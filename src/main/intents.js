@@ -46,7 +46,8 @@ function clean(text) {
   return String(text || "")
     .toLowerCase()
     .replace(/[?!.,]+$/g, "")
-    // Speech-to-text adds commas: "buka youtube, cari kucing".
+    // Speech-to-text adds commas: "buka youtube, cari kucing". Clock times keep their minutes: 15:30 -> 15.30.
+    .replace(/(\d):(\d{2})\b/g, "$1.$2")
     .replace(/[,;:]+/g, " ")
     .replace(/\b(yt|you tube|yutub|yutube|youtub)\b/g, "youtube")
     .replace(/\b(tolong|dong|donk|ya|yah|deh|sih|please|pls|plis|coba|bisa|bisakah|can you|could you|conversia|hey|hai|halo)\b/g, " ")
@@ -62,6 +63,24 @@ function parseDuration(t) {
   const mult = /^(jam|hour)/.test(unit) ? 3600 : /^(menit|mnt|min)/.test(unit) ? 60 : 1;
   return Math.round(n * mult);
 }
+
+// What is left of a reminder sentence once the command words and the time are gone: the label.
+// "ingetin jam 15.30 rapat" -> "rapat", "ingetin 10 menit lagi minum air" -> "minum air".
+function reminderLabel(t) {
+  const m = t.match(/\b(?:untuk|buat|to|for)\s+(.+)$/);
+  let rest = m ? m[1] : t;
+  rest = rest
+    .replace(/\b(?:pengingat|ingatkan|ingetin|remind|alarm|bangunin|bangunkan|timer|pasang|setel|set|bikin|buat(?:in|kan)?)\b/g, " ")
+    .replace(/\b(?:jam|pukul|at)\s+\d{1,2}(?:[.:]\d{2})?\s*(?:pagi|siang|sore|malam|am|pm)?\b/g, " ")
+    .replace(/\b(?:dalam\s+|in\s+)?\d+(?:[.,]\d+)?\s*(?:detik|dtk|seconds?|sec|menit|mnt|minutes?|min|jam|hours?)\b(?:\s+(?:lagi|dari sekarang|from now))?/g, " ")
+    .replace(/\b(?:aku|saya|gue|gw|me|besok|tomorrow|nanti|ya|lagi)\b/g, " ")
+    .replace(/^\s*(?:untuk|buat|to|for)\b/, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return rest && !/^\d/.test(rest) && rest.length <= 80 ? rest : "";
+}
+
+const REMIND = /\b(pengingat|ingatkan|ingetin|remind|reminder|alarm|timer|bangunin|bangunkan)\b/;
 
 const AVATAR_NAMES = /\b(fu ?xuan|ice ?girl|mao|luna|nova|iris|mia|sophia)\b/;
 
@@ -123,20 +142,61 @@ function parse(input) {
   if (/\b(kunci|lock)\b.*\b(layar|laptop|komputer|pc|screen|computer)\b|^(lock|kunci)$/.test(t)) return call("lock_screen");
   if (/\b(tampilkan desktop|lihat desktop|show desktop|minimize (semua|all)|kecilkan semua jendela|sembunyikan semua jendela)\b/.test(t)) return call("show_desktop");
 
-  // --------------------------------------------------------------- power --
-  if (/\b(batal(kan|in)?|cancel)\b.*\b(shutdown|matikan|mati|restart)\b/.test(t)) return call("system_power", { action: "cancel_shutdown" });
-  if (/\b(sleep|tidurkan|tidurin)\b.*\b(komputer|laptop|pc|computer)?\b/.test(t) && /\b(sleep|tidurkan|tidurin)\b/.test(t)) return call("system_power", { action: "sleep" });
-  if (/\b(shutdown|shut down|matikan|matiin)\b.*\b(komputer|laptop|pc|computer)\b|^shutdown$/.test(t)) return call("system_power", { action: "shutdown" });
-  if (/\b(restart|reboot|mulai ulang)\b/.test(t)) return call("system_power", { action: "restart" });
+  // ----------------------------------------------------------- reminders --
+  if (/\b(daftar|list|lihat|cek)\b.*\b(pengingat|reminder|timer)\w*\b|\b(pengingat|reminder|timer)(ku|nya)?\b.*\b(apa (aja|saja)|ada berapa)\b|^(my )?reminders$/.test(t))
+    return call("list_reminders");
+  m = t.match(/\b(?:batal(?:kan|in)?|hapus|cancel|stop)\b\s+(?:semua\s+|all\s+)?(?:pengingat|reminder|timer)\w*\s*(.*)$/);
+  if (m) {
+    const all = /\b(semua|all)\b/.test(t) || !m[1];
+    const label = m[1].replace(/^(?:untuk|buat|yang|for)\s+/, "").trim();
+    return call("cancel_reminder", all && !label ? { all: true } : { label });
+  }
+  // "ingetin jam 3 sore buat meeting", "ingatkan besok jam 7 pagi olahraga", "remind me at 9 pm to call mom"
+  if (/\b(pengingat|ingatkan|ingetin|remind|alarm|bangunin|bangunkan)\b/.test(t)) {
+    m = t.match(/\b(?:jam|pukul|at)\s+(\d{1,2})(?:[.:](\d{2}))?\s*(pagi|siang|sore|malam|am|pm)?\b/);
+    if (m) {
+      let h = Number(m[1]);
+      const min = m[2] ? Number(m[2]) : 0;
+      const part = m[3];
+      if ((part === "sore" || part === "pm" || (part === "siang" && h < 11) || (part === "malam" && h >= 6)) && h < 12) h += 12;
+      if ((part === "pagi" || part === "am") && h === 12) h = 0;
+      if (part === "malam" && h === 12) h = 0;
+      if (h <= 23 && min <= 59) {
+        const args = { time: `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}` };
+        if (/\b(besok|tomorrow)\b/.test(t)) {
+          const d = new Date();
+          d.setDate(d.getDate() + 1);
+          args.date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        }
+        const label = reminderLabel(t);
+        if (label) args.label = label;
+        return call("set_reminder", args);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------- weather --
+  if (/\b(cuaca|weather|prakiraan|ramalan cuaca|bakal hujan|mau hujan|hujan (nggak|gak|ga|enggak|tidak))\b/.test(t)) {
+    const city = (t.match(/\b(?:di|in)\s+([a-z][a-z .'-]{1,40}?)(?:\s+(?:hari ini|besok|sekarang|today|tomorrow|now))?$/) || [])[1];
+    return call("get_weather", { ...(city ? { city: city.trim() } : {}), ...(/\b(besok|tomorrow)\b/.test(t) ? { day: "tomorrow" } : {}) });
+  }
 
   // --------------------------------------------------------------- timer --
   if (/\b(timer|pengingat|ingatkan|ingetin|remind|alarm|setel waktu|hitung mundur)\b/.test(t)) {
     const s = parseDuration(t);
     if (s) {
-      const label = (t.match(/\b(?:untuk|buat|to|for)\s+(.+?)(?:\s+(?:dalam|in)\s+\d.*)?$/) || [])[1];
-      return call("set_timer", { seconds: s, ...(label && !/^\d/.test(label) ? { label } : {}) });
+      const label = reminderLabel(t);
+      return call("set_timer", { seconds: s, ...(label ? { label } : {}) });
     }
   }
+
+  // --------------------------------------------------------------- power --
+  // "ingetin 10 menit lagi buat restart" is a reminder, never a power command (handled above or by the brain).
+  if (REMIND.test(t)) return null;
+  if (/\b(batal(kan|in)?|cancel)\b.*\b(shutdown|matikan|mati|restart)\b/.test(t)) return call("system_power", { action: "cancel_shutdown" });
+  if (/\b(sleep|tidurkan|tidurin)\b.*\b(komputer|laptop|pc|computer)?\b/.test(t) && /\b(sleep|tidurkan|tidurin)\b/.test(t)) return call("system_power", { action: "sleep" });
+  if (/\b(shutdown|shut down|matikan|matiin)\b.*\b(komputer|laptop|pc|computer)\b|^shutdown$/.test(t)) return call("system_power", { action: "shutdown" });
+  if (/\b(restart|reboot|mulai ulang)\b/.test(t)) return call("system_power", { action: "restart" });
 
   // --------------------------------------------------------------- avatar -
   // "ganti avatar jadi ice girl", "ganti jadi luna", "pakai avatar mia"

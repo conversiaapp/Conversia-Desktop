@@ -77,19 +77,31 @@ konfirmasi (bisa dimatikan).
 | Kategori | Pengaturan | Status |
 |---|---|---|
 | Avatar | Ukuran, kunci posisi, mata ikut kursor | ✅ |
-| Avatar | Animasi saat diam, tidur kalau lama diam | ⏳ Fase 3 |
+| Avatar | Tidur / sembunyi kalau lama tidak dipakai, notifikasi lewat avatar, tombol pintas tampilkan | ✅ 1.4.0. Animasi saat diam: ⏳ Fase 3 |
 | Privasi | Ringkasan aliran data, riwayat obrolan (0/1/7/30 hari, default 7), hapus riwayat, kembalikan semua | ✅ |
 | Sinkron ke web | Avatar, suara Conversia, kepribadian, bahasa | ✅. API key, otak AI, folder tetap per laptop |
 | Kamera | Nyala/mati | ⏳ Fase 4 |
 
-## ⏳ Fase 3: Interaksi & tugas macam-macam
-- Tugas beberapa langkah: dasarnya sudah ada di 1.2 (mode agent). Berikutnya: rencana
-  yang lebih panjang, pengingat yang bertahan setelah restart, server MCP.
-- Skill baru: Spotify (cari & putar), cuaca, berita singkat, buka file berdasarkan nama,
-  atur jendela (pindah, split), ketik/dikte ke aplikasi, pengingat yang bertahan
-  setelah restart, draft email/pesan, kontrol YouTube lanjutan (fullscreen, lompat).
-- Avatar lebih hidup: ekspresi sesuai jawaban, reaksi saat dielus/diklik, sapaan sesuai
-  waktu, pengingat istirahat, ikut goyang saat musik.
+## ✅ Avatar saat tidak dipakai (v1.4.0, permintaan 27 Des 2026)
+- ✅ **Notifikasi lewat avatar**: timer dan pengingat muncul di balon avatar (atau notifikasi
+  Windows kalau dimatikan). Notifikasi dari aplikasi lain belum ikut; Windows tidak
+  memberi akses ke notifikasi aplikasi lain tanpa izin khusus. Kandidat Fase 3.
+- ✅ **Tidur otomatis**: Tidur (redup + "zZz") atau Sembunyi setelah 15 detik sampai 30 menit.
+- ✅ **Selalu tampil**: pilihan default.
+- ✅ **Tombol pintas tampilkan / sembunyikan avatar**: Alt+Shift+C, bisa diubah.
+
+## 🚧 Fase 3: Interaksi & tugas macam-macam
+Sudah (1.4.0):
+- ✅ Pengingat di jam tertentu, daftar, batal; timer dan pengingat bertahan setelah restart.
+- ✅ Cuaca (Open-Meteo, kota default di Pengaturan).
+- ✅ Sapaan sesuai waktu, pengingat istirahat.
+
+Berikutnya:
+- Skill: Spotify (cari & putar lewat aplikasi Spotify), berita singkat, atur jendela
+  (pindah, split), ketik/dikte ke aplikasi, draft email/pesan, kontrol YouTube lanjutan
+  (fullscreen, lompat), notifikasi aplikasi lain lewat avatar.
+- Agent: rencana yang lebih panjang, server MCP.
+- Avatar lebih hidup: ekspresi sesuai jawaban, reaksi saat dielus/diklik.
 
 ## ⏳ Fase 4: Kamera & pengenalan objek
 - "Lihat ini dong" / "aku pegang apa?": kamera nyala sebentar, avatar menyebut bendanya.

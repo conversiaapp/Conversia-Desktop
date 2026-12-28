@@ -23,7 +23,12 @@ const {
   screen,
   dialog,
   session,
+  desktopCapturer,
+  shell,
+  Notification,
+  powerMonitor,
 } = require("electron");
+const reminders = require("./reminders");
 
 // The dev self-test must not touch the real profile.
 const selftestDir = process.argv.find((a) => a.startsWith("--selftest="));
@@ -96,20 +101,42 @@ const appUrl = (rel) => `${SCHEME}://bundle/${rel}`;
 // Only the app's own pages (companion, settings) get mic and other permissions.
 function isTrustedOrigin(u) {
   try {
-    return new URL(u).origin === `${SCHEME}://bundle`;
+    // URL.origin is "null" for custom schemes, so compare scheme and host.
+    const url = new URL(u);
+    return url.protocol === `${SCHEME}:` && url.host === "bundle";
   } catch {
     return false;
   }
 }
 
 function setupPermissions() {
-  const allowed = new Set(["media", "notifications", "clipboard-sanitized-write", "fullscreen", "pointerLock", "speaker-selection"]);
+  const allowed = new Set(["media", "display-capture", "notifications", "clipboard-sanitized-write", "fullscreen", "pointerLock", "speaker-selection"]);
   session.defaultSession.setPermissionRequestHandler((wc, permission, cb, details) => {
+    if (process.env.SELFTEST_DEBUG) console.log("[selftest] perm-request", permission, JSON.stringify(details));
     cb(allowed.has(permission) && isTrustedOrigin(details.requestingUrl || wc.getURL()));
   });
   session.defaultSession.setPermissionCheckHandler((_wc, permission, origin) => {
+    if (process.env.SELFTEST_DEBUG && /media|display/.test(permission)) console.log("[selftest] perm-check", permission, origin);
     return allowed.has(permission) && isTrustedOrigin(origin);
   });
+  // "Ikut menikmati musik": the avatar window listens to what the PC plays
+  // (system loopback audio) to sway with the beat. Audio is only measured in
+  // the window, never recorded or sent. The screen track it comes with is
+  // stopped at once by the renderer.
+  session.defaultSession.setDisplayMediaRequestHandler(
+    async (request, callback) => {
+      const main = companion && !companion.isDestroyed() ? companion.webContents.mainFrame : null;
+      const fromCompanion = !!(main && request.frame && request.frame.processId === main.processId && request.frame.routingId === main.routingId);
+      if (!fromCompanion || !settings.get().musicReact) return callback({});
+      try {
+        const [screenSource] = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 1, height: 1 } });
+        callback(screenSource ? { video: screenSource, audio: "loopback" } : {});
+      } catch {
+        callback({});
+      }
+    },
+    { useSystemPicker: false },
+  );
 }
 
 function trayImage() {
@@ -192,7 +219,74 @@ function showCompanion(focus = false) {
   if (!companion) return;
   if (!companion.isVisible()) companion.showInactive();
   if (focus) companion.focus();
+  sendToCompanion("companion:wake");
   refreshTray();
+}
+
+function toggleCompanion() {
+  if (companion?.isVisible()) {
+    companion.hide();
+    refreshTray();
+  } else showCompanion();
+}
+
+/** Timers, reminders and other things the user should notice: through the avatar, or Windows. */
+function notify(text, { speak = true } = {}) {
+  const s = settings.get();
+  if (s.notifyViaAvatar || !Notification.isSupported()) {
+    showCompanion();
+    sendToCompanion("companion:say", { text, speak, notify: true });
+  } else {
+    const n = new Notification({ title: "Conversia", body: text, icon: ICON });
+    n.on("click", () => showCompanion());
+    n.show();
+  }
+}
+
+/** A timer or reminder came due (also ones that came due while the app was closed). */
+function deliverReminder(r, late) {
+  const label = r.label;
+  let msg;
+  if (late > 2 * 60 * 1000) msg = `Tadi ${skills.whenText(r.at)} kamu minta diingatkan${label ? `: ${label}` : "."}`;
+  else if (r.kind === "timer") msg = label ? `Waktunya: ${label}!` : "Waktu timer sudah habis!";
+  else msg = label ? `Pengingat: ${label}` : "Ini pengingat yang kamu minta.";
+  if (selftestDir) console.log("[selftest] reminder delivered", JSON.stringify({ label, late: Math.round(late / 1000), msg }));
+  notify(msg);
+}
+
+// Break reminder: after N minutes of continuous use (no 5-minute pause), suggest a break.
+let activeSince = Date.now();
+const BREAK_TIPS = [
+  "Berdiri dan regangkan badan sebentar yuk.",
+  "Lihat jauh ke luar jendela 20 detik, biar matanya istirahat.",
+  "Minum air dulu yuk.",
+  "Jalan sebentar, nanti lanjut lagi.",
+];
+function watchBreaks() {
+  for (const ev of ["resume", "unlock-screen"]) powerMonitor.on(ev, () => (activeSince = Date.now()));
+  setInterval(() => {
+    const every = settings.get().breakEveryMin;
+    const idle = powerMonitor.getSystemIdleTime(); // seconds without keyboard/mouse
+    if (!every || idle >= 300) {
+      activeSince = Date.now(); // a pause (or the setting off) restarts the count
+      return;
+    }
+    if (Date.now() - activeSince >= every * 60 * 1000) {
+      activeSince = Date.now();
+      const tip = BREAK_TIPS[Math.floor(Math.random() * BREAK_TIPS.length)];
+      notify(`Kamu sudah ${every} menit di depan laptop. ${tip}`);
+    }
+  }, 60 * 1000);
+}
+
+function openWebAssistant() {
+  const base = settings.get().frontendUrl || "https://app.conversia.digital";
+  shell.openExternal(`${base.replace(/\/+$/, "")}/assistant`);
+}
+
+/** "Ctrl+Shift+Spasi" for menus and bubbles. */
+function prettyKey(k) {
+  return String(k || "").replace("CommandOrControl", "Ctrl").replace("Space", "Spasi");
 }
 
 /** What the companion needs to know about voice and behaviour. */
@@ -206,7 +300,11 @@ function companionVoice(s = settings.get()) {
     voiceVolume: s.voiceVolume,
     followCursor: s.followCursor,
     lockPosition: s.lockPosition,
+    musicReact: s.musicReact,
+    actionHud: s.actionHud,
     language: s.language,
+    avatarIdle: s.avatarIdle,
+    idleSeconds: s.idleSeconds,
   };
 }
 
@@ -215,6 +313,12 @@ function sendToCompanion(channel, payload) {
 }
 
 // ------------------------------------------------------------- settings ----
+// Plans, upgrades and usage live on the web app (payment runs in the browser).
+function openBilling() {
+  const base = settings.get().frontendUrl || "https://app.conversia.digital";
+  shell.openExternal(`${base.replace(/\/+$/, "")}/billing`);
+}
+
 function openSettings() {
   if (settingsWin && !settingsWin.isDestroyed()) {
     settingsWin.show();
@@ -353,11 +457,15 @@ function refreshTray() {
   tray.setToolTip(state.loggedIn ? `Conversia - ${state.user?.name || state.user?.email || "masuk"}` : "Conversia");
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: visible ? "Sembunyikan avatar" : "Tampilkan avatar", click: () => (visible ? companion.hide() : showCompanion()) , },
-      { label: "Ajak bicara  (Ctrl+Shift+Spasi)", click: () => talkHotkey() },
+      {
+        label: `${visible ? "Sembunyikan avatar" : "Tampilkan avatar"}${registeredShowHotkey ? `  (${prettyKey(registeredShowHotkey)})` : ""}`,
+        click: () => toggleCompanion(),
+      },
+      { label: `Ajak bicara${registeredHotkey ? `  (${prettyKey(registeredHotkey)})` : ""}`, click: () => talkHotkey() },
       { type: "separator" },
       { label: "Ganti avatar", submenu: avatarMenuItems() },
       { label: "Pengaturan", click: () => openSettings() },
+      { label: "Buka Conversia Assistant di web", click: () => openWebAssistant() },
       { type: "separator" },
       state.loggedIn
         ? { label: `Keluar (${state.user?.email || "akun"})`, click: () => auth.logout() }
@@ -384,7 +492,7 @@ function applyLaunchAtStartup(on) {
 
 function createTray() {
   tray = new Tray(trayImage());
-  tray.on("click", () => (companion?.isVisible() ? companion.hide() : showCompanion()));
+  tray.on("click", () => toggleCompanion());
   tray.on("double-click", () => openSettings());
   refreshTray();
 }
@@ -396,18 +504,34 @@ function talkHotkey() {
 }
 
 let registeredHotkey = null;
-function registerHotkey() {
-  if (registeredHotkey) globalShortcut.unregister(registeredHotkey);
-  registeredHotkey = null;
-  const key = settings.get().hotkey;
+let registeredShowHotkey = null;
+function bindKey(key, fn) {
   try {
-    if (key && globalShortcut.register(key, talkHotkey)) registeredHotkey = key;
+    return key && globalShortcut.register(key, fn) ? key : null;
   } catch {
-    /* invalid accelerator */
+    return null; // invalid accelerator
   }
+}
+/** Both global shortcuts: talk, and show / hide the avatar. */
+function registerHotkey() {
+  for (const k of [registeredHotkey, registeredShowHotkey]) if (k) globalShortcut.unregister(k);
+  const s = settings.get();
+  registeredHotkey = bindKey(s.hotkey, talkHotkey);
+  registeredShowHotkey = s.showHotkey && s.showHotkey !== s.hotkey ? bindKey(s.showHotkey, toggleCompanion) : null;
 }
 
 // ------------------------------------------------------------------ IPC ----
+/** Small on-screen feedback next to the avatar after an action (volume bar, "now playing"). */
+function hudFor(name, args, result) {
+  if (!result?.ok) return null;
+  const d = result.data || {};
+  if (name === "set_volume" || name === "change_volume") return { kind: "volume", level: d.volume, previous: d.previous };
+  if (name === "set_mute") return { kind: "volume", muted: d.muted };
+  if (name === "play_youtube") return { kind: "media", title: String(args?.query || ""), source: "YouTube" };
+  if (name === "media_control") return { kind: "media-key", action: args?.action };
+  return null;
+}
+
 function skillContext() {
   return {
     confirm: async (question) => {
@@ -429,11 +553,13 @@ function skillContext() {
       }
     },
     showCompanion: () => companion?.setOpacity(1),
-    announce: (text) => {
-      showCompanion();
-      sendToCompanion("companion:say", { text, speak: true });
-    },
+    announce: (text) => notify(text),
+    notify: (text) => notify(text),
     onAction: (name) => sendToCompanion("companion:action", { name }),
+    onResult: (name, args, result) => {
+      const hud = hudFor(name, args, result);
+      if (hud) sendToCompanion("companion:hud", hud);
+    },
     openAvatarMenu: () => {
       showCompanion();
       if (companion) Menu.buildFromTemplate(avatarMenuItems()).popup({ window: companion });
@@ -486,12 +612,20 @@ function setupIpc() {
       voice: companionVoice(s),
       avatar: avatars.definition(),
       hotkey: registeredHotkey,
+      showHotkey: registeredShowHotkey,
       firstRun: !s.firstRunDone,
     };
   });
 
   ipcMain.on("companion:first-run-done", (e) => {
     if (fromCompanion(e)) settings.set({ firstRunDone: true });
+  });
+
+  // Idle mode "hide": the avatar leaves the screen; the tray, the shortcut or a notification brings it back.
+  ipcMain.on("companion:idle-hide", (e) => {
+    if (!fromCompanion(e) || settings.get().avatarIdle !== "hide") return;
+    companion.hide();
+    refreshTray();
   });
 
   ipcMain.on("companion:ignore-mouse", (e, ignore) => {
@@ -538,6 +672,21 @@ function setupIpc() {
   ipcMain.on("companion:open-settings", (e) => {
     if (fromCompanion(e)) openSettings();
   });
+  ipcMain.on("companion:open-billing", (e) => {
+    if (fromCompanion(e)) openBilling();
+  });
+  ipcMain.on("settings:open-billing", (e) => {
+    if (fromSettings(e)) openBilling();
+  });
+  ipcMain.handle("billing:get", async (e) => {
+    if (!fromSettings(e)) return null;
+    if (!auth.getState().loggedIn) return { error: "not_logged_in" };
+    try {
+      return await api.billing();
+    } catch (err) {
+      return { error: err.status === 404 ? "old_server" : err.message || "failed" };
+    }
+  });
 
   ipcMain.handle("settings:get", (e) => {
     if (!fromSettings(e)) return null;
@@ -555,7 +704,8 @@ function setupIpc() {
   ipcMain.handle("settings:save", (e, patch) => {
     if (!fromSettings(e) || !patch || typeof patch !== "object") return null;
     const allowedKeys = [
-      "backendUrl", "frontendUrl", "language", "avatarScale", "hotkey", "launchAtStartup", "followCursor", "lockPosition",
+      "backendUrl", "frontendUrl", "language", "avatarScale", "hotkey", "launchAtStartup", "followCursor", "lockPosition", "musicReact", "actionHud",
+      "avatarIdle", "idleSeconds", "notifyViaAvatar", "showHotkey", "breakEveryMin", "weatherCity",
       "voiceReplies", "cloudVoice", "sttProvider", "ttsProvider", "voiceStyle", "voiceName", "openaiVoice",
       "elevenVoiceId", "elevenModel", "fishVoiceId", "fishModel", "speechRate", "voiceVolume",
       "llmProvider", "llmModels", "llmBaseUrls", "llmFallback",
@@ -566,7 +716,7 @@ function setupIpc() {
     const before = settings.get();
     const next = settings.set(clean);
     if (next.launchAtStartup !== before.launchAtStartup) applyLaunchAtStartup(next.launchAtStartup);
-    if (next.hotkey !== before.hotkey) registerHotkey();
+    if (next.hotkey !== before.hotkey || next.showHotkey !== before.showHotkey) registerHotkey();
     if (next.historyDays !== before.historyDays) assistant.applyHistorySetting();
     if (next.avatarScale !== before.avatarScale && companion) {
       const b = companion.getBounds();
@@ -578,7 +728,11 @@ function setupIpc() {
     refreshTray();
     const sharedChanged = sync.SHARED.filter((k) => k in clean && next[k] !== before[k]);
     if (sharedChanged.length) sync.push(sync.pickShared(next));
-    return { settings: next, hotkeyOk: !next.hotkey || registeredHotkey === next.hotkey };
+    return {
+      settings: next,
+      hotkeyOk: !next.hotkey || registeredHotkey === next.hotkey,
+      showHotkeyOk: !next.showHotkey || registeredShowHotkey === next.showHotkey,
+    };
   });
   ipcMain.handle("avatars:list", (e) => (fromSettings(e) ? avatars.list() : null));
   ipcMain.handle("avatars:select", async (e, id) => {
@@ -707,6 +861,9 @@ app.whenReady().then(() => {
   registerHotkey();
   skills.warmUp();
   sync.start(applyRemoteSettings);
+  // Reminders start after the avatar's greeting, so a missed one is not hidden by it.
+  companion.webContents.once("did-finish-load", () => setTimeout(() => reminders.start(deliverReminder), 6000));
+  watchBreaks();
 
   if (app.isPackaged) {
     app.setLoginItemSettings({ openAtLogin: !!settings.get().launchAtStartup, args: ["--hidden-start"] });
@@ -722,6 +879,8 @@ app.whenReady().then(() => {
         const out = selftestArg.slice("--selftest=".length);
         // SELFTEST_SETTINGS='{"llmProvider":"custom",...}' : settings for the asks below.
         if (process.env.SELFTEST_SETTINGS) log("settings", JSON.stringify(settings.set(JSON.parse(process.env.SELFTEST_SETTINGS)).llmProvider));
+        // SELFTEST_TOKEN=<jwt> : sign in the throwaway selftest profile after SELFTEST_SETTINGS, e.g. against a mock backend.
+        if (process.env.SELFTEST_TOKEN) auth.setToken(process.env.SELFTEST_TOKEN);
         // SELFTEST_SETTINGS_JS=<file> : run a script in the settings window (async, returns JSON).
         if (process.env.SELFTEST_SETTINGS_JS && settingsWin) {
           const code = require("fs").readFileSync(process.env.SELFTEST_SETTINGS_JS, "utf8");
@@ -752,6 +911,34 @@ app.whenReady().then(() => {
           require("fs").writeFileSync(require("path").join(out, "after-ask.png"), (await companion.webContents.capturePage()).toPNG());
           log("avatar now", settings.get().avatarId);
         }
+        // SELFTEST_COMPANION_JS=<file> : run a script in the avatar window after each avatar loads
+        // (see below); a returned { files: { name: dataUrl } } is written to the output folder.
+        const companionJs = process.env.SELFTEST_COMPANION_JS ? require("fs").readFileSync(process.env.SELFTEST_COMPANION_JS, "utf8") : null;
+        const runCompanionJs = async (tag) => {
+          if (!companionJs) return;
+          const r = await companion.webContents.executeJavaScript(companionJs);
+          for (const [name, data] of Object.entries(r?.files || {})) {
+            require("fs").writeFileSync(require("path").join(out, `${tag}-${name}.png`), Buffer.from(String(data).split(",")[1], "base64"));
+          }
+          log("companion-js", tag, JSON.stringify(r?.info ?? null));
+          require("fs").writeFileSync(require("path").join(out, `${tag}-page.png`), (await companion.webContents.capturePage()).toPNG());
+        };
+        // SELFTEST_IDLE=<ms> : after the settings above, wait, report the avatar's idle state, then fire a
+        // 2-second timer and report how the notification arrived (avatar bubble or Windows).
+        if (process.env.SELFTEST_IDLE) {
+          const probe = () =>
+            companion.webContents.executeJavaScript(
+              "({ asleep: document.body.classList.contains('asleep'), bubble: document.getElementById('bubble').hidden ? null : document.getElementById('bubble-text').textContent, notify: document.getElementById('bubble').classList.contains('notify'), idle: window.__conversiaIdle, state: (({ avatarIdle, idleSeconds, busy, listening, speaking }) => ({ avatarIdle, idleSeconds, busy, listening, speaking }))(window.__conversiaAvatar?.state || {}) })",
+            );
+          await new Promise((r) => setTimeout(r, Number(process.env.SELFTEST_IDLE)));
+          log("idle", JSON.stringify({ visible: companion.isVisible(), ...(await probe()) }));
+          require("fs").writeFileSync(require("path").join(out, "idle.png"), (await companion.webContents.capturePage()).toPNG());
+          log("timer", JSON.stringify(await skills.execute("set_timer", { seconds: 2, label: "minum air" }, skillContext())));
+          await new Promise((r) => setTimeout(r, 2800));
+          log("after-timer", JSON.stringify({ visible: companion.isVisible(), ...(await probe()) }));
+          require("fs").writeFileSync(require("path").join(out, "notify.png"), (await companion.webContents.capturePage()).toPNG());
+          log("shortcuts", JSON.stringify({ talk: registeredHotkey, show: registeredShowHotkey }));
+        }
         // SELFTEST_AVATARS=girl4,shizuku : download, switch to and capture each avatar.
         for (const id of (process.env.SELFTEST_AVATARS || "").split(",").filter(Boolean)) {
           const t0 = Date.now();
@@ -770,6 +957,7 @@ app.whenReady().then(() => {
           );
           if (snap) require("fs").writeFileSync(require("path").join(out, `snap-${id}.png`), Buffer.from(snap.split(",")[1], "base64"));
           log("avatar", id, "ok in", Date.now() - t0, "ms", snap ? "(snapshot)" : "(no driver!)");
+          await runCompanionJs(id);
         }
       },
     });

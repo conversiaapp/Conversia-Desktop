@@ -127,12 +127,33 @@ const PC_TOOLS = [
   ),
   fn(
     "set_timer",
-    "Start a timer or reminder. The avatar will speak and notify when it ends.",
+    "Start a timer, or a reminder in N seconds/minutes/hours from now. The avatar will speak and notify when it ends. Kept across restarts.",
     {
       seconds: { type: "integer", minimum: 1, maximum: 86400 },
       label: { type: "string" },
     },
     ["seconds"],
+  ),
+  fn(
+    "set_reminder",
+    "Remind the user at a clock time (local time), e.g. 'remind me at 3 pm to call mom', 'tomorrow at 7 wake me'. Kept across restarts.",
+    {
+      time: { type: "string", description: "24-hour local time HH:MM, e.g. 15:00" },
+      date: { type: "string", description: "Local date YYYY-MM-DD. Omit for the next time this clock time comes (today, or tomorrow if it has passed)." },
+      label: { type: "string", description: "What to remind about, short" },
+    },
+    ["time"],
+  ),
+  fn("list_reminders", "List the upcoming reminders and timers."),
+  fn(
+    "cancel_reminder",
+    "Cancel reminders or timers: those whose label contains the text, or all.",
+    { label: { type: "string" }, all: { type: "boolean" } },
+  ),
+  fn(
+    "get_weather",
+    "Current weather and today's or tomorrow's forecast for a city. Without a city the user's default city is used.",
+    { city: { type: "string" }, day: { type: "string", enum: ["today", "tomorrow"] } },
   ),
   fn(
     "copy_to_clipboard",
@@ -207,6 +228,10 @@ const CAPABILITY = {
   show_desktop: "pc",
   get_system_status: "pc",
   set_timer: "pc",
+  set_reminder: "pc",
+  list_reminders: "pc",
+  cancel_reminder: "pc",
+  get_weather: "web",
   copy_to_clipboard: "pc",
   create_note: "pc",
   change_avatar: "pc",

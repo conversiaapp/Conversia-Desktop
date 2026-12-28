@@ -12,10 +12,11 @@ const os = require("os");
 const fs = require("fs");
 const path = require("path");
 const { spawn } = require("child_process");
-const { app, shell, clipboard, desktopCapturer, screen, Notification } = require("electron");
+const { app, shell, clipboard, desktopCapturer, screen } = require("electron");
 const ps = require("./powershell");
 const files = require("./files");
 const settings = require("../settings");
+const reminders = require("../reminders");
 const { allowed } = require("../brain/tools");
 
 const IS_WIN = process.platform === "win32";
@@ -525,21 +526,131 @@ async function getSystemStatus({ topic = "all" }) {
   return done(parts.length ? parts.join(", ") + "." : "Info itu nggak tersedia di komputer ini.", data);
 }
 
-// ----------------------------------------------------------- timer/notes ----
-const timers = new Set();
-function setTimer({ seconds, label }, ctx) {
+// ------------------------------------------------------ timers/reminders ----
+// Both are kept in reminders.js, so they survive a restart; main.js delivers
+// them through the avatar or a Windows notification (setting notifyViaAvatar).
+const pad = (n) => String(n).padStart(2, "0");
+const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const BULAN = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"];
+
+/** "jam 15.30", "besok jam 07.00", "Senin 5 Jan jam 09.00". */
+function whenText(at, now = new Date()) {
+  const d = new Date(at);
+  const clock = `jam ${pad(d.getHours())}.${pad(d.getMinutes())}`;
+  const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((day(d) - day(now)) / 86400000);
+  if (diff === 0) return clock;
+  if (diff === 1) return `besok ${clock}`;
+  return `${HARI[d.getDay()]} ${d.getDate()} ${BULAN[d.getMonth()]} ${clock}`;
+}
+
+const ERR = {
+  past: "Waktunya sudah lewat. Sebutkan jam yang belum lewat ya.",
+  too_far: "Itu terlalu jauh. Pengingat paling lama setahun ke depan.",
+  full: "Pengingatnya sudah 100. Hapus beberapa dulu ya.",
+};
+
+function setTimer({ seconds, label }) {
   const s = clampInt(seconds, 1, 86400, 60);
   const text = String(label || "").trim().slice(0, 120);
-  const t = setTimeout(() => {
-    timers.delete(t);
-    const msg = text ? `Waktunya: ${text}!` : "Waktu timer sudah habis!";
-    if (Notification.isSupported()) new Notification({ title: "Conversia", body: msg }).show();
-    ctx?.announce?.(msg);
-  }, s * 1000);
-  timers.add(t);
+  const r = reminders.add({ at: Date.now() + s * 1000, label: text, kind: "timer" });
+  if (r.error) return fail(ERR[r.error]);
   const human =
     s >= 3600 ? `${+(s / 3600).toFixed(1)} jam` : s >= 60 ? `${+(s / 60).toFixed(1)} menit` : `${s} detik`;
-  return done(`Timer ${human} sudah jalan${text ? ` untuk ${text}` : ""}.`, { seconds: s });
+  return done(`Timer ${human} sudah jalan${text ? ` untuk ${text}` : ""}.`, { seconds: s, id: r.id });
+}
+
+/** time "HH:MM" (24 h, local), optional date "YYYY-MM-DD" (default: today, or tomorrow when the time has passed). */
+function setReminder({ time, date, label }) {
+  const m = String(time || "").match(/^(\d{1,2})[:.](\d{2})$/);
+  if (!m || +m[1] > 23 || +m[2] > 59) return fail("Jam berapa? Sebutkan jamnya, misalnya jam 15.30.");
+  const now = new Date();
+  let d;
+  const dm = String(date || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (dm) d = new Date(+dm[1], +dm[2] - 1, +dm[3], +m[1], +m[2]);
+  else {
+    d = new Date(now.getFullYear(), now.getMonth(), now.getDate(), +m[1], +m[2]);
+    if (d <= now) d.setDate(d.getDate() + 1);
+  }
+  const text = String(label || "").trim().slice(0, 120);
+  const r = reminders.add({ at: d.getTime(), label: text, kind: "reminder" });
+  if (r.error) return fail(ERR[r.error]);
+  return done(`Oke, aku ingatkan ${whenText(r.at, now)}${text ? ` untuk ${text}` : ""}.`, { id: r.id, at: new Date(r.at).toISOString() });
+}
+
+function listReminders() {
+  const all = reminders.upcoming();
+  if (!all.length) return done("Belum ada pengingat atau timer yang jalan.", { reminders: [] });
+  const now = new Date();
+  const items = all.slice(0, 8).map((r) => `${r.label || (r.kind === "timer" ? "timer" : "pengingat")} ${whenText(r.at, now)}`);
+  return done(`Ada ${all.length} pengingat: ${items.join("; ")}${all.length > 8 ? "; dan lainnya" : ""}.`, {
+    reminders: all.map((r) => ({ label: r.label, kind: r.kind, at: new Date(r.at).toISOString() })),
+  });
+}
+
+function cancelReminder({ label, all }) {
+  const gone = reminders.cancel({ all: !!all, match: label });
+  if (!gone.length) return fail(all ? "Nggak ada pengingat yang jalan." : "Pengingat itu nggak ketemu. Coba bilang \"pengingat apa aja\".");
+  return done(gone.length === 1 ? `Pengingat ${gone[0].label || "itu"} dibatalkan.` : `${gone.length} pengingat dibatalkan.`, { cancelled: gone.length });
+}
+
+// --------------------------------------------------------------- weather ----
+// Open-Meteo: free, no API key. Only the city name is sent.
+const WEATHER = [
+  [[0], "cerah"], [[1], "cerah berawan"], [[2], "berawan"], [[3], "mendung"],
+  [[45, 48], "berkabut"], [[51, 53, 55, 56, 57], "gerimis"], [[61, 63, 80, 81], "hujan"],
+  [[65, 82], "hujan lebat"], [[66, 67], "hujan dingin"], [[71, 73, 75, 77, 85, 86], "salju"],
+  [[95, 96, 99], "hujan petir"],
+];
+const weatherText = (code) => (WEATHER.find(([codes]) => codes.includes(code)) || [null, "tidak diketahui"])[1];
+
+async function getJson(url) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+async function getWeather({ city, day }) {
+  const name = String(city || settings.get().weatherCity || "").trim().slice(0, 80);
+  if (!name) return fail("Cuaca di kota mana? Kamu juga bisa isi kota default di Pengaturan, bagian Avatar.");
+  const geo = await getJson(`https://geocoding-api.open-meteo.com/v1/search?count=1&language=id&name=${encodeURIComponent(name)}`);
+  const place = geo?.results?.[0];
+  if (!place) return geo ? fail(`Kota ${name} nggak ketemu.`) : fail("Info cuaca lagi nggak bisa diambil. Cek internetnya ya.");
+  const w = await getJson(
+    `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}` +
+      "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m" +
+      "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=2",
+  );
+  if (!w?.daily) return fail("Info cuaca lagi nggak bisa diambil. Coba lagi sebentar ya.");
+  const i = day === "tomorrow" ? 1 : 0;
+  const dly = {
+    condition: weatherText(w.daily.weather_code[i]),
+    min: Math.round(w.daily.temperature_2m_min[i]),
+    max: Math.round(w.daily.temperature_2m_max[i]),
+    rainChance: w.daily.precipitation_probability_max?.[i] ?? null,
+  };
+  const rain = dly.rainChance != null ? `, peluang hujan ${dly.rainChance} persen` : "";
+  const where = place.name;
+  let say;
+  if (i === 0 && w.current) {
+    const c = w.current;
+    say = `Di ${where} sekarang ${weatherText(c.weather_code)}, ${Math.round(c.temperature_2m)} derajat. Hari ini ${dly.min} sampai ${dly.max} derajat${rain}.`;
+  } else say = `Besok di ${where} ${dly.condition}, ${dly.min} sampai ${dly.max} derajat${rain}.`;
+  return done(say, {
+    place: [place.name, place.admin1, place.country].filter(Boolean).join(", "),
+    day: i ? "tomorrow" : "today",
+    ...(i === 0 && w.current
+      ? { now: { condition: weatherText(w.current.weather_code), temperature: w.current.temperature_2m, feelsLike: w.current.apparent_temperature, windKmh: w.current.wind_speed_10m } }
+      : {}),
+    forecast: dly,
+  });
 }
 
 function copyToClipboard({ text }) {
@@ -577,6 +688,10 @@ const SKILLS = {
   show_desktop: showDesktop,
   get_system_status: getSystemStatus,
   set_timer: setTimer,
+  set_reminder: setReminder,
+  list_reminders: listReminders,
+  cancel_reminder: cancelReminder,
+  get_weather: getWeather,
   copy_to_clipboard: copyToClipboard,
   create_note: createNote,
   system_power: systemPower,
@@ -606,8 +721,8 @@ function warmUp() {
 }
 
 function dispose() {
-  for (const t of timers) clearTimeout(t);
+  reminders.stop();
   ps.dispose();
 }
 
-module.exports = { execute, warmUp, dispose, names: Object.keys(SKILLS), _test: { findStartApp, startApps } };
+module.exports = { execute, warmUp, dispose, whenText, names: Object.keys(SKILLS), _test: { findStartApp, startApps } };

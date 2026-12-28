@@ -93,6 +93,8 @@ function localSmallTalk(text) {
 const NOT_LOGGED_IN =
   "Aku belum tersambung ke akun Conversia, jadi sekarang aku baru bisa perintah sederhana, misalnya kecilin suara atau buka notepad. Masuk lewat menu, atau pilih otak AI sendiri di Pengaturan, supaya aku bisa ngobrol bebas.";
 const OFFLINE = "Maaf, aku lagi nggak bisa terhubung ke server Conversia. Perintah sederhana seperti atur volume tetap bisa.";
+const QUOTA =
+  "Kuota Conversia Cloud bulan ini sudah habis. Perintah PC seperti atur volume atau buka aplikasi tetap jalan. Upgrade atau top-up supaya aku bisa ngobrol bebas lagi, atau pakai API key sendiri atau Ollama di Pengaturan, gratis.";
 const OLD_SERVER =
   "Server Conversia yang tersambung belum punya fitur asisten desktop, jadi aku belum bisa ngobrol bebas. Perintah PC seperti kecilin suara, buka YouTube, atau cek baterai tetap bisa ya.";
 
@@ -113,6 +115,7 @@ async function runCalls(calls, ctx) {
   for (const c of calls.slice(0, 6)) {
     ctx.onAction?.(c.name);
     const result = await skills.execute(c.name, c.arguments, ctx);
+    ctx.onResult?.(c.name, c.arguments, result);
     results.push({ id: c.id, name: c.name, result });
   }
   return results;
@@ -144,7 +147,7 @@ function directBrain(provider, s) {
 }
 
 function conversiaBrain(s) {
-  const ctx = { ...context(), persona: prompt.persona(s, avatarName(s)), notes: prompt.notes(s) };
+  const ctx = { ...context(), language: s.language, persona: prompt.persona(s, avatarName(s)), notes: prompt.notes(s) };
   const tools = toolsFor(s);
   return async (rounds) => {
     const out = await api.call("/api/desktop/assistant", {
@@ -232,6 +235,7 @@ async function askConversia(s, ctx) {
   } catch (e) {
     if (e.status === 401) return { reply: NOT_LOGGED_IN, actions: [], needsLogin: true, failed: true };
     if (e.status === 404) return { reply: OLD_SERVER, actions: [], failed: true };
+    if (e.status === 402) return { reply: QUOTA, actions: [], needsUpgrade: true, failed: true };
     return { reply: OFFLINE, actions: [], failed: true };
   }
 }

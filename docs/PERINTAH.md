@@ -1,6 +1,6 @@
 # Daftar perintah Conversia Desktop
 
-Versi 1.2.0. Perintah bertanda ⚡ dikenali langsung di laptop (cepat, tetap jalan tanpa
+Versi 1.4.0. Perintah bertanda ⚡ dikenali langsung di laptop (cepat, tetap jalan tanpa
 login atau internet untuk aksi lokal). Kalimat lain dikirim ke **otak AI** yang dipilih di
 Pengaturan → Otak AI (default Conversia Cloud, butuh login; atau OpenAI, Claude, Gemini,
 OpenRouter, Ollama, LM Studio), yang memilih aksi yang cocok.
@@ -46,7 +46,11 @@ Nama yang dikenali: Fu Xuan, Ice Girl, Mao, Luna, Nova, Iris, Mia, Sophia.
 ## ⏱️ Produktivitas
 | Kalimat | Hasil |
 |---|---|
-| ⚡ "pasang timer 10 menit", "ingetin 5 menit lagi buat angkat jemuran" | Timer + pengingat suara |
+| ⚡ "pasang timer 10 menit", "ingetin 5 menit lagi buat angkat jemuran" | Timer + pengingat suara (tetap jalan setelah aplikasi ditutup dan dibuka lagi) |
+| ⚡ "ingetin jam 3 sore buat meeting", "ingatkan besok jam 7 pagi olahraga", "remind me at 9 pm to call mom" | Pengingat di jam tertentu |
+| ⚡ "pengingat apa aja", "daftar pengingat" | Daftar pengingat dan timer yang jalan |
+| ⚡ "batalin pengingat meeting", "hapus semua pengingat" | Batalkan pengingat |
+| ⚡ "cuaca di bandung", "cuaca hari ini", "besok hujan nggak", "weather in tokyo tomorrow" | Cuaca sekarang dan prakiraan hari ini/besok (Open-Meteo) |
 | "catat beli susu" | Disimpan di Dokumen/Conversia Notes.txt |
 | ⚡ "screenshot", "tangkap layar" | Screenshot ke folder Gambar |
 | "salin teks ini: ..." | Ke clipboard |
