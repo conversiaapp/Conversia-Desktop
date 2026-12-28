@@ -13,9 +13,7 @@ const { pathToFileURL } = require("url");
 const {
   app,
   BrowserWindow,
-  Tray,
   Menu,
-  nativeImage,
   globalShortcut,
   protocol,
   net,
@@ -49,12 +47,11 @@ const voice = require("./providers/voice");
 const ROOT = path.join(__dirname, "..", "..");
 const SCHEME = "conversia-app";
 const ICON = path.join(ROOT, "assets", "app-icon.png");
-const TRAY_ICON = path.join(ROOT, "assets", "tray.png");
 const DEV = process.argv.includes("--dev");
 
 let companion = null;
 let settingsWin = null;
-let tray = null;
+let trayMenu = null;
 let quitting = false;
 
 protocol.registerSchemesAsPrivileged([
@@ -138,11 +135,6 @@ function setupPermissions() {
     },
     { useSystemPicker: false },
   );
-}
-
-function trayImage() {
-  const img = nativeImage.createFromPath(TRAY_ICON);
-  return img.isEmpty() ? img : img.resize({ width: 16, height: 16, quality: "best" });
 }
 
 // ----------------------------------------------------------- companion -----
@@ -453,60 +445,9 @@ function startLogin() {
 }
 
 // ----------------------------------------------------------------- tray ----
+// Menu and icon: tray.js.
 function refreshTray() {
-  if (!tray) return;
-  const state = auth.getState();
-  const visible = companion?.isVisible();
-  const s = settings.get();
-  tray.setToolTip(state.loggedIn ? `Conversia - ${state.user?.name || state.user?.email || "masuk"}` : "Conversia");
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      {
-        label: `${visible ? "Sembunyikan avatar" : "Tampilkan avatar"}${registeredShowHotkey ? `  (${prettyKey(registeredShowHotkey)})` : ""}`,
-        click: () => toggleCompanion(),
-      },
-      { label: `Ajak bicara${registeredHotkey ? `  (${prettyKey(registeredHotkey)})` : ""}`, click: () => talkHotkey() },
-      { type: "separator" },
-      { label: "Ganti avatar", submenu: avatarMenuItems() },
-      { label: "Pet", submenu: petMenuItems() },
-      { label: "Pengaturan", click: () => openSettings() },
-      { label: "Buka Conversia Assistant di web", click: () => openWebAssistant() },
-      { type: "separator" },
-      state.loggedIn
-        ? { label: `Keluar (${state.user?.email || "akun"})`, click: () => auth.logout() }
-        : { label: "Masuk dengan Google", click: () => startLogin() },
-      {
-        label: "Jalankan saat Windows mulai",
-        type: "checkbox",
-        checked: !!s.launchAtStartup,
-        click: (item) => applyLaunchAtStartup(item.checked),
-      },
-      { type: "separator" },
-      { label: "Keluar dari Conversia", click: () => app.quit() },
-    ]),
-  );
-}
-
-function petMenuItems() {
-  const on = settings.get().pets || [];
-  const full = on.length >= pets.MAX_PETS;
-  return [
-    ...pets.list().map((p) => ({
-      label: `${p.name} · ${p.kind}`,
-      type: "checkbox",
-      checked: p.active,
-      enabled: p.active || !full,
-      click: (item) => {
-        const cur = settings.get().pets || [];
-        settings.set({ pets: item.checked ? [...cur, p.id] : cur.filter((x) => x !== p.id) });
-        pets.apply();
-        petsChanged();
-      },
-    })),
-    { type: "separator" },
-    { label: on.length ? "Simpan semua pet" : `Pilih sampai ${pets.MAX_PETS} pet`, enabled: on.length > 0, click: () => (settings.set({ pets: [] }), pets.apply(), petsChanged()) },
-    { label: "Atur pet...", click: () => openSettings("pet") },
-  ];
+  trayMenu?.refresh();
 }
 
 /** Pets were added or put away outside the settings window. */
@@ -524,10 +465,20 @@ function applyLaunchAtStartup(on) {
 }
 
 function createTray() {
-  tray = new Tray(trayImage());
-  tray.on("click", () => toggleCompanion());
-  tray.on("double-click", () => openSettings());
-  refreshTray();
+  trayMenu = require("./tray")({
+    companion: () => companion,
+    hotkeys: () => ({ talk: registeredHotkey, show: registeredShowHotkey }),
+    prettyKey,
+    toggleCompanion,
+    talkHotkey,
+    avatarMenuItems,
+    openSettings,
+    openWebAssistant,
+    startLogin,
+    applyLaunchAtStartup,
+    petsChanged,
+  });
+  trayMenu.create();
 }
 
 // --------------------------------------------------------------- hotkey ----

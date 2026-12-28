@@ -2,7 +2,25 @@
 
 Semua perubahan penting dicatat di sini. Format: versi terbaru di atas.
 
-## 1.6.0 — 28 Desember 2026 (installer belum dibangun)
+## 1.6.0 — 28 Desember 2026 (installer sudah dibangun, belum di-upload)
+
+### Kerapian (lanjutan, setelah installer 1.6.0 dibangun)
+- Ikon dan menu tray pindah ke `src/main/tray.js`; `main.js` 701 → 653 baris. Isi menu, urutan dan
+  aksinya sama. Perubahan ini **belum ada di installer 1.6.0** (tidak mengubah perilaku, jadi
+  installer tidak perlu dibangun ulang sekarang).
+- `test/tray.test.js` (5 tes, Electron tiruan, tidak menyentuh file pengaturan asli): urutan menu,
+  setiap item memanggil aksi yang benar, tooltip dan Keluar saat login, submenu pet (tambah, batas,
+  simpan semua, Atur pet). Selftest Electron: aplikasi menyala, "keluarin kodok" dan "simpan semua
+  pet" lewat jalur tray tanpa error.
+
+### Tes
+- `npm test`: 27 tes `node:test` untuk `intents.js` (25 kalimat → aksi, termasuk "putar video
+  kucing" tetap YouTube dan "tidurin laptop" tetap PC sleep), nama pet → id, dan katalog 10 pet
+  (file model dan preview ada).
+- `lottie-web` pindah ke devDependencies supaya tidak ikut `node_modules` installer.
+- `release/Conversia-Desktop-Setup-1.6.0.exe` (137 MB, belum ditandatangani). Isinya dicek: tanpa
+  `node_modules`, 5 file Lottie baru, `lottie_canvas.min.js`, `ipc.js` ada, `selftest.js` tidak ada.
+
 
 ### 5 pet baru, total 10
 - **Mochi** (anjing), **Kero** (kodok), **Piyo** (burung), **Pengu** (penguin), **Usagi** (kelinci):
