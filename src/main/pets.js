@@ -1,4 +1,5 @@
-// Desktop pets: small Live2D animals and chibis that live on the taskbar.
+// Desktop pets: small Live2D animals and chibis, and animated Noto emoji
+// animals (Lottie), that live on the taskbar.
 //
 // Each pet is its own tiny transparent window. The main process owns where
 // it is and what it is doing (a small state machine, ~30 ticks a second) and
@@ -16,9 +17,15 @@ const { BrowserWindow, screen, powerMonitor, Menu } = require("electron");
 const CATALOG = [
   { id: "tororo", name: "Tororo", kind: "Kucing putih", file: "assets/pets/tororo/tororo.model3.json", speed: 75, aliases: ["kucing putih", "tororo", "putih"] },
   { id: "hijiki", name: "Hijiki", kind: "Kucing hitam", file: "assets/pets/hijiki/hijiki.model3.json", speed: 85, aliases: ["kucing hitam", "hijiki", "hitam"] },
-  { id: "wanko", name: "Wanko", kind: "Anjing di mangkuk", file: "assets/pets/wanko/wanko_touch.model3.json", speed: 55, hopper: true, aliases: ["anjing", "wanko", "doggy", "guguk"] },
+  { id: "wanko", name: "Wanko", kind: "Anjing di mangkuk", file: "assets/pets/wanko/wanko_touch.model3.json", speed: 55, hopper: true, aliases: ["anjing mangkuk", "anjing di mangkuk", "wanko", "mangkuk"] },
   { id: "koharu", name: "Koharu", kind: "Chibi cewek", file: "assets/pets/koharu/koharu.model3.json", speed: 65, aliases: ["koharu", "chibi cewek"] },
   { id: "haruto", name: "Haruto", kind: "Chibi cowok", file: "assets/pets/haruto/haruto.model3.json", speed: 65, aliases: ["haruto", "chibi cowok"] },
+  // Animated Noto emoji (Google, CC BY 4.0): see assets/pets/LICENSE.md.
+  { id: "mochi", name: "Mochi", kind: "Anjing", file: "assets/pets/mochi/mochi.lottie.json", speed: 90, aliases: ["mochi", "anjing", "doggy", "guguk", "puppy"] },
+  { id: "kero", name: "Kero", kind: "Kodok", file: "assets/pets/kero/kero.lottie.json", speed: 60, hopper: true, aliases: ["kero", "kodok", "katak", "frog"] },
+  { id: "piyo", name: "Piyo", kind: "Burung", file: "assets/pets/piyo/piyo.lottie.json", speed: 70, hopper: true, aliases: ["piyo", "burung", "bird", "burung kecil"] },
+  { id: "pengu", name: "Pengu", kind: "Penguin", file: "assets/pets/pengu/pengu.lottie.json", speed: 45, aliases: ["pengu", "penguin", "pinguin"] },
+  { id: "usagi", name: "Usagi", kind: "Kelinci", file: "assets/pets/usagi/usagi.lottie.json", speed: 80, hopper: true, aliases: ["usagi", "kelinci", "bunny", "rabbit"] },
 ];
 const MAX_PETS = 3;
 const BASE_SIZE = 150; // window side in px at petScale 1
@@ -120,7 +127,7 @@ function createPet(def, index) {
   p.win = win;
   win.setAlwaysOnTop(true, "floating");
   win.setVisibleOnAllWorkspaces(true);
-  win.loadURL(deps.appUrl(`src/renderer/pet/index.html?pet=${encodeURIComponent(def.id)}&file=${encodeURIComponent(def.file)}`));
+  win.loadURL(deps.appUrl(`src/renderer/pet/index.html?pet=${encodeURIComponent(def.id)}&file=${encodeURIComponent(def.file)}${def.hopper ? "&hop=1" : ""}`));
   win.once("ready-to-show", () => {
     win.showInactive();
     win.setIgnoreMouseEvents(true, { forward: true });

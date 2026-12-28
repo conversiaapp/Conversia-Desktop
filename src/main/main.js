@@ -17,7 +17,6 @@ const {
   Menu,
   nativeImage,
   globalShortcut,
-  ipcMain,
   protocol,
   net,
   screen,
@@ -27,7 +26,6 @@ const {
   shell,
   Notification,
   powerMonitor,
-  systemPreferences,
 } = require("electron");
 const reminders = require("./reminders");
 
@@ -37,15 +35,16 @@ if (selftestDir && !app.isPackaged) app.setPath("userData", path.join(selftestDi
 
 const settings = require("./settings");
 const auth = require("./auth");
-const api = require("./api");
 const assistant = require("./assistant");
 const skills = require("./skills");
 const avatars = require("./avatars");
 const pets = require("./pets");
+// Used by ipc.js; still loaded here so the start-up order stays as it was.
+const api = require("./api"); // eslint-disable-line no-unused-vars
+const secrets = require("./secrets"); // eslint-disable-line no-unused-vars
+const llm = require("./providers/llm"); // eslint-disable-line no-unused-vars
 const sync = require("./sync");
-const secrets = require("./secrets");
 const voice = require("./providers/voice");
-const llm = require("./providers/llm");
 
 const ROOT = path.join(__dirname, "..", "..");
 const SCHEME = "conversia-app";
@@ -610,294 +609,23 @@ function skillContext() {
 }
 
 function setupIpc() {
-  const alive = (w) => w && !w.isDestroyed();
-  const fromCompanion = (e) => alive(companion) && e.sender === companion.webContents;
-  const fromSettings = (e) => alive(settingsWin) && e.sender === settingsWin.webContents;
-
-  ipcMain.handle("assistant:ask", async (e, text) => {
-    if (!fromCompanion(e)) return null;
-    return assistant.ask(text, skillContext());
+  require("./ipc")({
+    companion: () => companion,
+    settingsWin: () => settingsWin,
+    hotkeys: () => ({ talk: registeredHotkey, show: registeredShowHotkey }),
+    skillContext,
+    refreshTray,
+    startLogin,
+    openSettings,
+    openBilling,
+    avatarMenuItems,
+    companionVoice,
+    companionSize,
+    sendToCompanion,
+    selectAvatar,
+    applyLaunchAtStartup,
+    registerHotkey,
   });
-
-  ipcMain.handle("voice:stt", async (e, bytes, mime) => {
-    if (!fromCompanion(e)) return { error: "forbidden" };
-    if (voice.sttNeedsLogin() && !auth.getState().loggedIn) return { error: "not_logged_in" };
-    try {
-      const text = await voice.transcribe(Buffer.from(bytes), mime);
-      return { text };
-    } catch (err) {
-      return { error: err.code || err.message || "failed" };
-    }
-  });
-
-  ipcMain.handle("voice:tts", async (e, text) => {
-    if (!fromCompanion(e)) return null;
-    try {
-      return await voice.speak(String(text || "").slice(0, 1200));
-    } catch {
-      return null;
-    }
-  });
-
-  ipcMain.handle("companion:state", (e) => {
-    if (!fromCompanion(e)) return null;
-    const s = settings.get();
-    return {
-      auth: auth.getState(),
-      voice: companionVoice(s),
-      avatar: avatars.definition(),
-      hotkey: registeredHotkey,
-      showHotkey: registeredShowHotkey,
-      firstRun: !s.firstRunDone,
-    };
-  });
-
-  ipcMain.on("companion:first-run-done", (e) => {
-    if (fromCompanion(e)) settings.set({ firstRunDone: true });
-  });
-
-  // Idle mode "hide": the avatar leaves the screen; the tray, the shortcut or a notification brings it back.
-  ipcMain.on("companion:idle-hide", (e) => {
-    if (!fromCompanion(e) || settings.get().avatarIdle !== "hide") return;
-    companion.hide();
-    refreshTray();
-  });
-
-  ipcMain.on("companion:ignore-mouse", (e, ignore) => {
-    if (!fromCompanion(e)) return;
-    companion.setIgnoreMouseEvents(!!ignore, { forward: true });
-  });
-
-  ipcMain.on("companion:move-by", (e, dx, dy) => {
-    if (!fromCompanion(e)) return;
-    const [x, y] = companion.getPosition();
-    companion.setPosition(Math.round(x + dx), Math.round(y + dy));
-  });
-
-  ipcMain.handle("companion:cursor", (e) => {
-    if (!fromCompanion(e)) return null;
-    const p = screen.getCursorScreenPoint();
-    const b = companion.getBounds();
-    return { x: p.x - b.x, y: p.y - b.y, w: b.width, h: b.height };
-  });
-
-  ipcMain.on("companion:menu", (e) => {
-    if (!fromCompanion(e)) return;
-    const state = auth.getState();
-    Menu.buildFromTemplate([
-      { label: "Ganti avatar", submenu: avatarMenuItems() },
-      { type: "separator" },
-      state.loggedIn
-        ? { label: `Keluar (${state.user?.email || "akun"})`, click: () => auth.logout() }
-        : { label: "Masuk dengan Google", click: () => startLogin() },
-      { label: "Mulai percakapan baru", click: () => assistant.reset() },
-      { type: "separator" },
-      { label: "Pengaturan", click: () => openSettings() },
-      { label: "Sembunyikan avatar", click: () => companion.hide() },
-      { label: "Keluar dari Conversia", click: () => app.quit() },
-    ]).popup({ window: companion });
-  });
-
-  ipcMain.on("companion:login", (e) => {
-    if (fromCompanion(e)) startLogin();
-  });
-  ipcMain.on("companion:avatar-menu", (e) => {
-    if (fromCompanion(e)) Menu.buildFromTemplate(avatarMenuItems()).popup({ window: companion });
-  });
-  ipcMain.on("companion:open-settings", (e) => {
-    if (fromCompanion(e)) openSettings();
-  });
-  // Microphone: Windows decides for all desktop apps with one privacy switch
-  // that no app may flip itself. We can only read it and open that page.
-  ipcMain.handle("companion:mic-status", (e) => {
-    if (!fromCompanion(e)) return "unknown";
-    try {
-      return process.platform === "win32" || process.platform === "darwin"
-        ? systemPreferences.getMediaAccessStatus("microphone")
-        : "unknown";
-    } catch {
-      return "unknown";
-    }
-  });
-  ipcMain.on("companion:open-mic-settings", (e) => {
-    if (!fromCompanion(e)) return;
-    if (process.platform === "win32") shell.openExternal("ms-settings:privacy-microphone");
-    else if (process.platform === "darwin") shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone");
-  });
-  ipcMain.on("companion:open-sound-settings", (e) => {
-    if (fromCompanion(e) && process.platform === "win32") shell.openExternal("ms-settings:sound");
-  });
-  ipcMain.on("companion:open-billing", (e) => {
-    if (fromCompanion(e)) openBilling();
-  });
-  ipcMain.on("settings:open-billing", (e) => {
-    if (fromSettings(e)) openBilling();
-  });
-  ipcMain.handle("billing:get", async (e) => {
-    if (!fromSettings(e)) return null;
-    if (!auth.getState().loggedIn) return { error: "not_logged_in" };
-    try {
-      return await api.billing();
-    } catch (err) {
-      return { error: err.status === 404 ? "old_server" : err.message || "failed" };
-    }
-  });
-
-  ipcMain.handle("settings:get", (e) => {
-    if (!fromSettings(e)) return null;
-    return {
-      settings: settings.get(),
-      auth: auth.getState(),
-      version: app.getVersion(),
-      skills: skills.names,
-      options: settings.OPTIONS,
-      defaultModels: settings.DEFAULT_MODELS,
-      labels: { llm: llm.LABELS, tts: voice.TTS_LABELS, stt: voice.STT_LABELS },
-      keys: secrets.masked(),
-    };
-  });
-  ipcMain.handle("settings:save", (e, patch) => {
-    if (!fromSettings(e) || !patch || typeof patch !== "object") return null;
-    const allowedKeys = [
-      "backendUrl", "frontendUrl", "language", "avatarScale", "hotkey", "launchAtStartup", "followCursor", "lockPosition", "musicReact", "actionHud",
-      "avatarIdle", "idleSeconds", "notifyViaAvatar", "showHotkey", "breakEveryMin", "weatherCity",
-      "pets", "petScale", "petChase", "petSleep", "petVisit",
-      "voiceReplies", "cloudVoice", "sttProvider", "ttsProvider", "voiceStyle", "voiceName", "openaiVoice",
-      "elevenVoiceId", "elevenModel", "fishVoiceId", "fishModel", "speechRate", "voiceVolume",
-      "llmProvider", "llmModels", "llmBaseUrls", "llmFallback",
-      "personality", "customPersona", "assistantName", "userNickname",
-      "agentEnabled", "agentMaxSteps", "confirmRisky", "capabilities", "historyDays",
-    ];
-    const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => allowedKeys.includes(k)));
-    const before = settings.get();
-    const next = settings.set(clean);
-    if (next.launchAtStartup !== before.launchAtStartup) applyLaunchAtStartup(next.launchAtStartup);
-    if (next.hotkey !== before.hotkey || next.showHotkey !== before.showHotkey) registerHotkey();
-    if (next.historyDays !== before.historyDays) assistant.applyHistorySetting();
-    if (JSON.stringify(next.pets) !== JSON.stringify(before.pets) || next.petScale !== before.petScale) pets.apply();
-    if (next.avatarScale !== before.avatarScale && companion) {
-      const b = companion.getBounds();
-      const size = companionSize();
-      companion.setBounds({ x: b.x + b.width - size.width, y: b.y + b.height - size.height, ...size });
-      sendToCompanion("companion:resized");
-    }
-    sendToCompanion("companion:settings", companionVoice(next));
-    refreshTray();
-    const sharedChanged = sync.SHARED.filter((k) => k in clean && next[k] !== before[k]);
-    if (sharedChanged.length) sync.push(sync.pickShared(next));
-    return {
-      settings: next,
-      hotkeyOk: !next.hotkey || registeredHotkey === next.hotkey,
-      showHotkeyOk: !next.showHotkey || registeredShowHotkey === next.showHotkey,
-    };
-  });
-  ipcMain.handle("avatars:list", (e) => (fromSettings(e) ? avatars.list() : null));
-  ipcMain.handle("pets:list", (e) => (fromSettings(e) ? { list: pets.list(), max: pets.MAX_PETS, pats: settings.get().petPats || {} } : null));
-  ipcMain.on("companion:music", (e, on) => fromCompanion(e) && pets.setMusic(on));
-  ipcMain.handle("avatars:select", async (e, id) => {
-    if (!fromSettings(e) || !avatars.byId(id)) return { ok: false };
-    const res = await selectAvatar(id);
-    return { ok: res.ok, error: res.error, list: avatars.list() };
-  });
-  ipcMain.on("settings:login", (e) => fromSettings(e) && startLogin());
-
-  // ---- API keys: stored encrypted on this PC, never sent to Conversia, the
-  // settings window only ever sees "••••last4".
-  ipcMain.handle("secrets:set", (e, name, value) => {
-    if (!fromSettings(e) || !secrets.NAMES.includes(name)) return null;
-    secrets.set(name, value);
-    return secrets.masked();
-  });
-
-  // ---- "Tes" buttons
-  ipcMain.handle("llm:test", async (e, provider) => {
-    if (!fromSettings(e)) return null;
-    const t0 = Date.now();
-    try {
-      if (provider === "conversia") {
-        if (!auth.getState().loggedIn) return { ok: false, error: "Masuk dulu dengan akun Conversia." };
-        const r = await api.call("/api/desktop/assistant", {
-          json: { messages: [{ role: "user", content: "Balas dengan satu kalimat pendek: halo!" }], context: {} },
-        });
-        return { ok: true, reply: r.reply, ms: Date.now() - t0 };
-      }
-      const r = await llm.chat({
-        provider,
-        system: "You are a test. Reply with one short friendly Indonesian sentence.",
-        messages: [{ role: "user", content: "Halo, kamu bisa dengar aku?" }],
-        maxTokens: 60,
-      });
-      return { ok: true, reply: r.content, ms: Date.now() - t0 };
-    } catch (err) {
-      return { ok: false, error: err.message || "Gagal", code: err.code };
-    }
-  });
-  ipcMain.handle("llm:models", async (e, provider) => {
-    if (!fromSettings(e)) return null;
-    try {
-      return { ok: true, models: (await llm.listModels(provider)).slice(0, 300) };
-    } catch (err) {
-      return { ok: false, error: err.message, code: err.code };
-    }
-  });
-  ipcMain.handle("voice:test", async (e, provider) => {
-    if (!fromSettings(e)) return null;
-    try {
-      const text = "Halo! Ini suaraku. Gimana, enak didengar?";
-      const bytes = await voice.speakWith(provider, text);
-      return { ok: true, bytes, text, local: !bytes };
-    } catch (err) {
-      return { ok: false, error: err.message, code: err.code };
-    }
-  });
-  ipcMain.handle("voice:voices", async (e, provider) => {
-    if (!fromSettings(e) || provider !== "elevenlabs") return null;
-    try {
-      return { ok: true, voices: await voice.elevenVoices() };
-    } catch (err) {
-      return { ok: false, error: err.message, code: err.code };
-    }
-  });
-
-  // ---- Folders the avatar may use
-  ipcMain.handle("folders:add", async (e, mode) => {
-    if (!fromSettings(e)) return null;
-    const r = await dialog.showOpenDialog(settingsWin, { title: "Pilih folder untuk asisten", properties: ["openDirectory"] });
-    if (r.canceled || !r.filePaths[0]) return settings.get().folders;
-    const folders = settings.get().folders.filter((f) => f.path !== r.filePaths[0]);
-    folders.push({ path: r.filePaths[0], mode: mode === "write" ? "write" : "read" });
-    return settings.set({ folders }).folders;
-  });
-  ipcMain.handle("folders:update", (e, folderPath, mode) => {
-    if (!fromSettings(e)) return null;
-    const folders = settings
-      .get()
-      .folders.map((f) => (f.path === folderPath ? { ...f, mode: mode === "write" ? "write" : "read" } : f))
-      .filter((f) => !(f.path === folderPath && mode === "remove"));
-    return settings.set({ folders }).folders;
-  });
-
-  // ---- Privacy
-  ipcMain.handle("history:clear", (e) => {
-    if (!fromSettings(e)) return null;
-    assistant.reset();
-    return true;
-  });
-  ipcMain.handle("settings:reset", (e) => {
-    if (!fromSettings(e)) return null;
-    const before = settings.get();
-    secrets.clear();
-    assistant.reset();
-    const next = settings.reset();
-    if (next.launchAtStartup !== before.launchAtStartup) applyLaunchAtStartup(next.launchAtStartup);
-    registerHotkey();
-    sendToCompanion("companion:settings", companionVoice(next));
-    if (next.avatarId !== before.avatarId) selectAvatar(next.avatarId, { announce: false });
-    refreshTray();
-    return { settings: next, keys: {} };
-  });
-  ipcMain.on("settings:logout", (e) => fromSettings(e) && auth.logout());
-
 }
 
 // ----------------------------------------------------------- lifecycle ----
@@ -942,111 +670,16 @@ app.whenReady().then(() => {
       companion,
       openSettings,
       getSettingsWin: () => settingsWin,
-      extra: async (log) => {
-        const out = selftestArg.slice("--selftest=".length);
-        // SELFTEST_PETS=tororo,hijiki : open pets, then capture each window (SELFTEST_PET_JS=<file> runs in each first).
-        if (process.env.SELFTEST_PETS) {
-          const fs = require("fs");
-          settings.set({ pets: process.env.SELFTEST_PETS.split(","), ...JSON.parse(process.env.SELFTEST_PET_SETTINGS || "{}") });
-          pets.apply();
-          const petJs = process.env.SELFTEST_PET_JS ? fs.readFileSync(process.env.SELFTEST_PET_JS, "utf8") : null;
-          for (const step of (process.env.SELFTEST_PET_STEPS || "4000").split(",")) {
-            const [ms, action] = step.split(":");
-            await new Promise((r) => setTimeout(r, Number(ms)));
-            if (action) log("pet-command", action, JSON.stringify(pets.command(action)));
-            for (const [id, p] of pets._pets) {
-              const info = await p.win.webContents.executeJavaScript(petJs || "JSON.stringify({ mode: __pet.state.mode, box: __pet.box, fit: __pet.fit, groups: __pet.groups() })");
-              log("pet", id, p.mode, info, JSON.stringify(p.win.getBounds()));
-              try {
-                fs.writeFileSync(path.join(out, `pet-${id}-${ms}${action || ""}.png`), (await p.win.webContents.capturePage()).toPNG());
-              } catch (err) {
-                log("pet-capture-failed", id, err.message);
-              }
-            }
-          }
-        }
-        // SELFTEST_SETTINGS='{"llmProvider":"custom",...}' : settings for the asks below.
-        if (process.env.SELFTEST_SETTINGS) log("settings", JSON.stringify(settings.set(JSON.parse(process.env.SELFTEST_SETTINGS)).llmProvider));
-        // SELFTEST_TOKEN=<jwt> : sign in the throwaway selftest profile after SELFTEST_SETTINGS, e.g. against a mock backend.
-        if (process.env.SELFTEST_TOKEN) auth.setToken(process.env.SELFTEST_TOKEN);
-        // SELFTEST_SETTINGS_JS=<file> : run a script in the settings window (async, returns JSON).
-        if (process.env.SELFTEST_SETTINGS_JS && settingsWin) {
-          const code = require("fs").readFileSync(process.env.SELFTEST_SETTINGS_JS, "utf8");
-          log("settings-js", JSON.stringify(await settingsWin.webContents.executeJavaScript(code)));
-          require("fs").writeFileSync(require("path").join(out, "settings-js.png"), (await settingsWin.webContents.capturePage()).toPNG());
-        }
-        // SELFTEST_TABS=1 : capture every tab of the settings window.
-        if (process.env.SELFTEST_TABS && settingsWin) {
-          const tabs = await settingsWin.webContents.executeJavaScript("[...document.querySelectorAll('nav [data-tab]')].map((b) => b.dataset.tab)");
-          for (const t of tabs) {
-            await settingsWin.webContents.executeJavaScript(`document.querySelector('[data-tab="${t}"]').click()`);
-            await new Promise((r) => setTimeout(r, 400));
-            require("fs").writeFileSync(require("path").join(out, `settings-${t}.png`), (await settingsWin.webContents.capturePage()).toPNG());
-          }
-        }
-        const r = await assistant.ask("jam berapa sekarang", skillContext());
-        log("ask(jam berapa)", JSON.stringify(r));
-        const v = await skills.execute("get_system_status", { topic: "all" }, skillContext());
-        log("status", JSON.stringify(v));
-        const o = await assistant.ask("apa kabar?", skillContext());
-        log("ask(apa kabar, logged out)", JSON.stringify(o));
-        // SELFTEST_ASK="ganti jadi ice girl|..." : run phrases through the assistant.
-        for (const q of (process.env.SELFTEST_ASK || "").split("|").filter(Boolean)) {
-          log(`ask(${q})`, JSON.stringify(await assistant.ask(q, skillContext())));
-        }
-        if (process.env.SELFTEST_ASK) {
-          await new Promise((r) => setTimeout(r, Number(process.env.SELFTEST_ASK_WAIT || 0)));
-          require("fs").writeFileSync(require("path").join(out, "after-ask.png"), (await companion.webContents.capturePage()).toPNG());
-          log("avatar now", settings.get().avatarId);
-        }
-        // SELFTEST_COMPANION_JS=<file> : run a script in the avatar window after each avatar loads
-        // (see below); a returned { files: { name: dataUrl } } is written to the output folder.
-        const companionJs = process.env.SELFTEST_COMPANION_JS ? require("fs").readFileSync(process.env.SELFTEST_COMPANION_JS, "utf8") : null;
-        const runCompanionJs = async (tag) => {
-          if (!companionJs) return;
-          const r = await companion.webContents.executeJavaScript(companionJs);
-          for (const [name, data] of Object.entries(r?.files || {})) {
-            require("fs").writeFileSync(require("path").join(out, `${tag}-${name}.png`), Buffer.from(String(data).split(",")[1], "base64"));
-          }
-          log("companion-js", tag, JSON.stringify(r?.info ?? null));
-          require("fs").writeFileSync(require("path").join(out, `${tag}-page.png`), (await companion.webContents.capturePage()).toPNG());
-        };
-        // SELFTEST_IDLE=<ms> : after the settings above, wait, report the avatar's idle state, then fire a
-        // 2-second timer and report how the notification arrived (avatar bubble or Windows).
-        if (process.env.SELFTEST_IDLE) {
-          const probe = () =>
-            companion.webContents.executeJavaScript(
-              "({ asleep: document.body.classList.contains('asleep'), bubble: document.getElementById('bubble').hidden ? null : document.getElementById('bubble-text').textContent, notify: document.getElementById('bubble').classList.contains('notify'), idle: window.__conversiaIdle, state: (({ avatarIdle, idleSeconds, busy, listening, speaking }) => ({ avatarIdle, idleSeconds, busy, listening, speaking }))(window.__conversiaAvatar?.state || {}) })",
-            );
-          await new Promise((r) => setTimeout(r, Number(process.env.SELFTEST_IDLE)));
-          log("idle", JSON.stringify({ visible: companion.isVisible(), ...(await probe()) }));
-          require("fs").writeFileSync(require("path").join(out, "idle.png"), (await companion.webContents.capturePage()).toPNG());
-          log("timer", JSON.stringify(await skills.execute("set_timer", { seconds: 2, label: "minum air" }, skillContext())));
-          await new Promise((r) => setTimeout(r, 2800));
-          log("after-timer", JSON.stringify({ visible: companion.isVisible(), ...(await probe()) }));
-          require("fs").writeFileSync(require("path").join(out, "notify.png"), (await companion.webContents.capturePage()).toPNG());
-          log("shortcuts", JSON.stringify({ talk: registeredHotkey, show: registeredShowHotkey }));
-        }
-        // SELFTEST_AVATARS=girl4,shizuku : download, switch to and capture each avatar.
-        for (const id of (process.env.SELFTEST_AVATARS || "").split(",").filter(Boolean)) {
-          const t0 = Date.now();
-          try {
-            await avatars.install(id, () => {});
-          } catch (err) {
-            log("install failed", id, err.message);
-            continue;
-          }
-          settings.set({ avatarId: id });
-          sendToCompanion("companion:avatar", avatars.definition());
-          await new Promise((r) => setTimeout(r, 8000));
-          require("fs").writeFileSync(require("path").join(out, `avatar-${id}.png`), (await companion.webContents.capturePage()).toPNG());
-          const snap = await companion.webContents.executeJavaScript(
-            "(async () => { const a = window.__conversiaAvatar; document.getElementById('bubble').hidden = true; return a && a.def.id === " + JSON.stringify(id) + " ? a.driver.snapshot() : null; })()",
-          );
-          if (snap) require("fs").writeFileSync(require("path").join(out, `snap-${id}.png`), Buffer.from(snap.split(",")[1], "base64"));
-          log("avatar", id, "ok in", Date.now() - t0, "ms", snap ? "(snapshot)" : "(no driver!)");
-          await runCompanionJs(id);
-        }
+      ctx: {
+        settings,
+        pets,
+        auth,
+        assistant,
+        skills,
+        skillContext,
+        avatars,
+        sendToCompanion,
+        hotkeys: () => ({ talk: registeredHotkey, show: registeredShowHotkey }),
       },
     });
   }

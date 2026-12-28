@@ -1,7 +1,7 @@
 {
   "name": "conversia-desktop",
   "productName": "Conversia",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "Conversia desktop companion: an AI avatar that lives on your PC and can control it by voice.",
   "author": "Conversia",
   "license": "UNLICENSED",
@@ -61,5 +61,8 @@
       "shortcutName": "Conversia",
       "runAfterFinish": true
     }
+  },
+  "dependencies": {
+    "lottie-web": "^5.13.0"
   }
 }

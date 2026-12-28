@@ -17,6 +17,8 @@ function copy(from, to, rewrite) {
 // Live2D (classic scripts)
 copy("pixi.js/dist/browser/pixi.min.js", "pixi.min.js");
 copy("pixi-live2d-display/dist/cubism4.min.js", "cubism4.min.js");
+// Lottie player (canvas only) for the animated emoji pets.
+copy("lottie-web/build/player/lottie_canvas.min.js", "lottie_canvas.min.js");
 
 // three.js (ES modules). The loaders import the bare specifier 'three';
 // without a bundler we point it at our copy instead.

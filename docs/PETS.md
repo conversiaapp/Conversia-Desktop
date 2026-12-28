@@ -13,8 +13,13 @@ Pilih sampai 3 di **Pengaturan → Pet**, di tray → **Pet**, atau dengan perin
 | `wanko` | Wanko | Anjing di mangkuk | Bergerak dengan melompat (`HOPPER`), ukuran 0,8 |
 | `koharu` | Koharu | Chibi cewek | Motion: Idle, Tap, FlickLeft/Right/Up/Down |
 | `haruto` | Haruto | Chibi cowok | Sama dengan Koharu |
+| `mochi` | Mochi | Anjing | Emoji animasi (Lottie), dipanggil "anjing" |
+| `kero` | Kero | Kodok | Emoji animasi, melompat. Hanya kepala (desain emojinya begitu) |
+| `piyo` | Piyo | Burung | Emoji animasi, melompat |
+| `pengu` | Pengu | Penguin | Emoji animasi, jalan pelan |
+| `usagi` | Usagi | Kelinci | Emoji animasi, melompat |
 
-Semuanya data sampel resmi Live2D Inc. (Cubism 3+, format moc3) di `assets/pets/<id>/`,
+Lima pertama adalah data sampel resmi Live2D Inc. (Cubism 3+, format moc3) di `assets/pets/<id>/`,
 sekitar 7 MB total, ikut terpasang di installer. `preview.png` di tiap folder adalah
 tangkapan dari aplikasi sendiri, dipakai sebagai thumbnail di Pengaturan.
 
@@ -23,6 +28,16 @@ tangkapan dari aplikasi sendiri, dipakai sebagai thumbnail di Pengaturan.
 boleh memakai secara komersial. Perusahaan menengah dan besar hanya untuk tes yang tidak
 dipublikasikan. **Kalau Conversia sudah melewati batas itu, pet ini harus diganti atau perlu
 lisensi dari Live2D.** Lisensinya sama dengan Mao yang sudah ada.
+
+Lima berikutnya (Mochi, Kero, Piyo, Pengu, Usagi) adalah **Noto Emoji animasi dari Google**,
+file Lottie asli dari https://googlefonts.github.io/noto-emoji-animation/ (`<id>.lottie.json`),
+berlisensi **CC BY 4.0**: boleh komersial berapa pun besar perusahaannya, asal ada kredit
+("Noto Emoji by Google, CC BY 4.0"). Kredit tampil di Pengaturan → Pet dan di
+`assets/pets/LICENSE.md`; jangan dihapus. Emoji hewan lain di sana (kura-kura, landak,
+berang-berang, siput, ayam, dll.) bisa ditambah dengan cara yang sama: unduh
+`https://fonts.gstatic.com/s/e/notoemoji/latest/<kode>/lottie.json`, tambah baris di `CATALOG`
+(`pets.js`), atur `FACES`/`SIZE` di `pet.js`, alias di `intents.js`, dan ambil
+`preview.png` dengan selftest.
 
 ## Yang bisa dilakukan pet
 
@@ -61,6 +76,11 @@ ke server bersama tool desktop lain, jadi backend tidak perlu diubah.
   `focusable: false`, selalu di atas), dan state machine yang berjalan 30 kali per detik di
   main process. Posisi jendela hanya di-set kalau berubah. Fisika jatuh: gravitasi 2600 px/s²,
   memantul kalau kecepatan jatuh di atas 900 px/s, mentok di tepi layar.
+- Pet Lottie: `lottie-web` (renderer canvas) menggambar ke canvas 384 px, canvas itu jadi
+  tekstur sprite PIXI (`Texture.update()` tiap frame Lottie). Karena itu lompat, miring,
+  berbalik, ukur bentuk, klik tembus dan efek sama persis dengan pet Live2D. Tidak ada motion:
+  reaksi (dielus, kaget) mempercepat animasi sebentar; kecepatan per mode di `LOTTIE_SPEED`;
+  tidur menjeda animasi.
 - `src/renderer/pet/pet.js`: menggambar model Live2D dengan PIXI. Mengukur bagian yang
   benar-benar tergambar dengan `gl.readPixels` dari canvas (bukan `extract`, yang rusak
   untuk model dengan clipping mask seperti mangkuk Wanko), lalu menaruh kaki di dasar

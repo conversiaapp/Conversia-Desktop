@@ -2,6 +2,34 @@
 
 Semua perubahan penting dicatat di sini. Format: versi terbaru di atas.
 
+## 1.6.0 — 28 Desember 2026 (installer belum dibangun)
+
+### 5 pet baru, total 10
+- **Mochi** (anjing), **Kero** (kodok), **Piyo** (burung), **Pengu** (penguin), **Usagi** (kelinci):
+  emoji animasi Noto dari Google, gaya kartun bulat. Gratis untuk komersial dengan kredit
+  (CC BY 4.0), kreditnya ada di Pengaturan → Pet dan `assets/pets/LICENSE.md`.
+- File Lottie (vektor, 80-140 KB per hewan, total sekitar 560 KB) diputar dengan `lottie-web`
+  (MIT, `assets/vendor/lottie_canvas.min.js`, disalin oleh `npm run vendor`).
+- Semua tingkah pet lama berlaku: jalan, lompat, berbalik, kejar kursor, dielus, dilempar,
+  mampir ke avatar, joget, kaget. Kero, Piyo dan Usagi bergerak melompat. Kecepatan animasi
+  mengikuti mode (lebih cepat saat lari) dan berhenti saat tidur.
+- Perintah baru: "keluarin kodok", "tambahin burung", "tidurin penguinnya", "panggil Usagi".
+  "Anjing" sekarang berarti Mochi; Wanko dipanggil "Wanko" atau "anjing mangkuk".
+- Kalimat yang menyebut video, lagu, YouTube, foto, gambar atau cari tidak lagi dianggap perintah
+  pet ("putar video kucing" tetap memutar YouTube).
+### Kerapian
+- Langkah selftest opsional (`SELFTEST_PETS`, `SELFTEST_ASK`, `SELFTEST_IDLE`, dll.) pindah dari
+  `main.js` ke `selftest.js`, yang tidak ikut installer.
+- Semua handler IPC (jendela avatar dan Pengaturan) pindah ke `src/main/ipc.js`; `main.js` memberi
+  jendela dan hotkey lewat getter. `main.js` 1.068 → 701 baris. Urutan handler dan pengecekan
+  pengirim tidak berubah. Dites lewat selftest: get, save (kunci tak dikenal ditolak), pet, avatar,
+  billing, perintah, timer.
+- Selftest: gagal mengambil gambar Pengaturan (`UnknownVizError` dari GPU, kadang terjadi) tidak lagi
+  menghentikan langkah lain.
+
+- Dites: selftest membuka kelima pet (ukur bentuk, berdiri di dasar, lompat, tidur), 10 kartu di
+  Pengaturan termuat, 17 kalimat perintah.
+
 ## 1.5.0 — 28 Desember 2026
 
 ### Pet desktop

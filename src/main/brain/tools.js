@@ -180,7 +180,7 @@ const PC_TOOLS = [
   ),
   fn(
     "pet",
-    "Control the desktop pets that walk on the taskbar: Tororo (white cat), Hijiki (black cat), Wanko (dog in a bowl), Koharu and Haruto (chibi kids). show = bring a pet out, hide = put it away (no name: all), come = run to the mouse, sleep/wake, jump, play, visit = sit next to you (the avatar). 'Tidurin kucingnya' means the pet, never the PC.",
+    "Control the desktop pets that walk on the taskbar: Tororo (white cat), Hijiki (black cat), Wanko (dog in a bowl), Koharu and Haruto (chibi kids), Mochi (dog), Kero (frog), Piyo (bird), Pengu (penguin), Usagi (bunny). show = bring a pet out, hide = put it away (no name: all), come = run to the mouse, sleep/wake, jump, play, visit = sit next to you (the avatar). 'Tidurin kucingnya' means the pet, never the PC.",
     {
       action: { type: "string", enum: ["show", "hide", "come", "sleep", "wake", "jump", "play", "visit"] },
       name: { type: "string", description: "Pet name or kind, e.g. 'Hijiki' or 'kucing hitam'. Empty = every pet out now (or Tororo for show)." },

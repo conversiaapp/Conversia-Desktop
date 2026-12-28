@@ -3,17 +3,30 @@
 // it walks, flips it to face where it goes, plays a motion for each reaction,
 // and reports grabs, drops, pats (a click, or rubbing it with the mouse) and
 // right-clicks. Clicks pass through everywhere the pet is not drawn.
+//
+// Two kinds of pet: Live2D models (*.model3.json) and animated Noto emoji
+// (*.lottie.json). A Lottie pet is drawn by lottie-web into its own canvas,
+// which becomes a PIXI sprite texture, so hopping, tilting, turning, the
+// click-through test and the effects work the same for both.
 
 const api = window.conversiaPet;
 const PIXI = window.PIXI;
 const params = new URLSearchParams(location.search);
 const petId = params.get("pet") || "";
 const file = params.get("file") || "";
+const IS_LOTTIE = /\.lottie\.json$/i.test(file);
 
 // Which way each model looks when not flipped (1 = right, -1 = left).
-const FACES = { tororo: -1, hijiki: -1, wanko: -1, koharu: -1, haruto: -1 };
-const SIZE = { wanko: 0.8 }; // how much of the window the pet fills, next to the others
-const HOPPER = petId === "wanko"; // a dog in a bowl: it hops instead of walking
+const FACES = { tororo: -1, hijiki: -1, wanko: -1, koharu: -1, haruto: -1, mochi: 1, kero: 1, piyo: -1, pengu: 1, usagi: 1 };
+const SIZE = { wanko: 0.8, mochi: 0.85, kero: 0.72, piyo: 0.62, pengu: 0.8, usagi: 0.75 }; // how much of the window the pet fills
+// A dog in a bowl, a frog, a bird, a bunny: they hop instead of walking.
+const HOPPER = petId === "wanko" || params.get("hop") === "1";
+
+// Lottie pets have no motions: the animation speed follows the mode instead.
+const LOTTIE_SPEED = { walk: 1.2, visit: 1.2, run: 1.8, chase: 1.8, play: 1.8, flee: 2, dance: 1.5, held: 2.2, dizzy: 0.6, idle: 0.9, sit: 0.7, groom: 1, happy: 1.6 };
+let anim = null;
+let lottieTex = null;
+let burstUntil = 0;
 
 // Motion groups to try for each reaction, first that exists wins.
 const REACT = {
@@ -48,6 +61,12 @@ const app = new PIXI.Application({
 
 function play(reaction) {
   if (!model) return;
+  if (anim) {
+    // No motions: a short burst of speed and a squash instead.
+    burstUntil = performance.now() + 900;
+    anim.setSpeed(2.4);
+    return;
+  }
   for (const g of REACT[reaction] || []) {
     const n = groups[g];
     if (!n) continue;
@@ -104,13 +123,46 @@ function layout() {
   z.style.right = "auto";
 }
 
+async function loadLottie() {
+  const data = await (await fetch(`../../../${file}`)).json();
+  const cv = document.createElement("canvas");
+  cv.width = 384;
+  cv.height = 384;
+  anim = window.lottie.loadAnimation({
+    renderer: "canvas",
+    loop: true,
+    autoplay: true,
+    animationData: data,
+    rendererSettings: { context: cv.getContext("2d"), clearCanvas: true, preserveAspectRatio: "xMidYMid meet" },
+  });
+  await new Promise((ok) => (anim.isLoaded ? ok() : anim.addEventListener("DOMLoaded", ok)));
+  anim.resize();
+  lottieTex = PIXI.Texture.from(cv);
+  anim.addEventListener("drawnFrame", () => lottieTex.update());
+  return new PIXI.Sprite(lottieTex);
+}
+
+function setLottieMode(mode) {
+  if (!anim) return;
+  if (mode === "sleep") {
+    anim.pause();
+    return;
+  }
+  if (performance.now() > burstUntil) anim.setSpeed(LOTTIE_SPEED[mode] || 1);
+  if (anim.isPaused) anim.play();
+}
+
 async function load() {
-  if (!/^assets\/pets\/[a-z0-9_]+\/[a-z0-9_]+\.model3\.json$/i.test(file)) throw new Error("bad pet file");
-  model = await PIXI.live2d.Live2DModel.from(`../../../${file}`, { autoInteract: false });
+  if (!/^assets\/pets\/[a-z0-9_]+\/[a-z0-9_]+\.(model3|lottie)\.json$/i.test(file)) throw new Error("bad pet file");
+  model = IS_LOTTIE ? await loadLottie() : await PIXI.live2d.Live2DModel.from(`../../../${file}`, { autoInteract: false });
   rig = new PIXI.Container();
   rig.addChild(model);
   app.stage.addChild(rig);
+  if (!IS_LOTTIE) setupLive2D();
+  await settle();
+}
 
+function setupLive2D() {
   const json = model.internalModel.settings?.json || {};
   groups = Object.fromEntries(Object.entries(json.FileReferences?.Motions || {}).map(([k, v]) => [k, v.length]));
   const blink = (json.Groups || []).find((g) => g.Name === "EyeBlink");
@@ -126,10 +178,13 @@ async function load() {
       }
     }
   });
+}
 
+async function settle() {
   // Measure once at scale 1, origin at the top-left, then fit and stand it on the floor.
   model.scale.set(1);
-  const natural = Math.min(window.innerHeight / model.height, window.innerWidth / model.width);
+  // 0.9: room to see the edges of art that fills its whole canvas (emoji).
+  const natural = Math.min(window.innerHeight / model.height, window.innerWidth / model.width) * 0.9;
   model.scale.set(natural);
   model.position.set(0, 0);
   // The first frames can be empty or not final (textures, the first motion pose): retry.
@@ -154,6 +209,10 @@ async function load() {
 function animate() {
   if (!rig) return;
   const t = performance.now() / 1000;
+  if (anim && burstUntil && performance.now() > burstUntil) {
+    burstUntil = 0;
+    setLottieMode(state.mode);
+  }
   const m = state.mode;
   const face = state.facing * (FACES[petId] || 1) * -1; // flip when going the other way
   // Turning: squeeze through zero instead of snapping.
@@ -243,6 +302,7 @@ api.onState((s) => {
   state.facing = s.facing || 1;
   state.since = performance.now();
   document.body.classList.toggle("sleep", s.mode === "sleep");
+  setLottieMode(s.mode);
   if (s.mode === "groom" && before !== "groom") play("groom");
 });
 
@@ -320,4 +380,4 @@ load().catch((err) => {
 });
 
 // For the dev self-test.
-window.__pet = { state, get box() { return box; }, get fit() { return fit; }, groups: () => groups };
+window.__pet = { state, get box() { return box; }, get fit() { return fit; }, groups: () => groups, get lottie() { return anim; } };

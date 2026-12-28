@@ -82,8 +82,11 @@ function reminderLabel(t) {
 
 const REMIND = /\b(pengingat|ingatkan|ingetin|remind|reminder|alarm|timer|bangunin|bangunkan)\b/;
 
-const PET = /\b(pet|pets|peliharaan|kucing(nya)?|anjing(nya)?|guguk|meong|tororo|hijiki|wanko|koharu|haruto)\b/;
-const PET_NAME = /\b(kucing hitam|kucing putih|anjing|guguk|tororo|hijiki|wanko|koharu|haruto)\b/;
+const PET_WORDS = "kucing|anjing|guguk|meong|kodok|katak|burung|penguin|pinguin|kelinci|bunny";
+const PET = new RegExp(`\\b(pet|pets|peliharaan|(?:${PET_WORDS})(?:nya)?|tororo|hijiki|wanko|koharu|haruto|mochi|kero|piyo|pengu|usagi)\\b`);
+const PET_NAME = /\b(kucing hitam|kucing putih|anjing mangkuk|anjing|guguk|kodok|katak|burung|penguin|pinguin|kelinci|bunny|tororo|hijiki|wanko|koharu|haruto|mochi|kero|piyo|pengu|usagi)(?:nya)?\b/;
+// "putar video kucing", "cari foto burung": about media, not the pets.
+const NOT_PET = /\b(video|videonya|lagu|musik|youtube|yt|foto|gambar|cari|search|google)\b/;
 const AVATAR_NAMES = /\b(fu ?xuan|ice ?girl|mao|luna|nova|iris|mia|sophia)\b/;
 
 // "video kucing lucu" -> "kucing lucu"; keep "lagu X" so music wins.
@@ -195,7 +198,7 @@ function parse(input) {
   // ---------------------------------------------------------------- pets --
   // "keluarin kucing hitam", "panggil kucingnya", "tidurin pet", "simpan wanko"
   // (before power, so "tidurin kucingnya" never sleeps the PC)
-  if (PET.test(t)) {
+  if (PET.test(t) && !NOT_PET.test(t)) {
     const name = (t.match(PET_NAME) || [])[0] || "";
     const action = /\b(simpan|sembunyi(in|kan)?|masuk(in|kan)|pulang(in|kan)?|hilang(in|kan)|usir|hide)\b/.test(t)
       ? "hide"
