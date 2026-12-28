@@ -1,6 +1,6 @@
 # Daftar perintah Conversia Desktop
 
-Versi 1.4.0. Perintah bertanda ⚡ dikenali langsung di laptop (cepat, tetap jalan tanpa
+Versi 1.5.0. Perintah bertanda ⚡ dikenali langsung di laptop (cepat, tetap jalan tanpa
 login atau internet untuk aksi lokal). Kalimat lain dikirim ke **otak AI** yang dipilih di
 Pengaturan → Otak AI (default Conversia Cloud, butuh login; atau OpenAI, Claude, Gemini,
 OpenRouter, Ollama, LM Studio), yang memilih aksi yang cocok.

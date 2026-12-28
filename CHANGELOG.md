@@ -2,7 +2,7 @@
 
 Semua perubahan penting dicatat di sini. Format: versi terbaru di atas.
 
-## Belum dirilis — 28 Desember 2026
+## 1.5.0 — 28 Desember 2026
 
 ### Pet desktop
 - Pet baru yang jalan-jalan di atas taskbar, terpisah dari avatar: **Tororo** (kucing putih),
