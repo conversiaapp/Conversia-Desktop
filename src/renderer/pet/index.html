@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; worker-src 'self' blob:"
+    />
+    <title>Pet</title>
+    <link rel="stylesheet" href="pet.css" />
+  </head>
+  <body>
+    <canvas id="stage"></canvas>
+    <div id="fx" class="fx" aria-hidden="true"></div>
+    <div id="zzz" class="zzz" aria-hidden="true"><i>z</i><i>z</i><i>Z</i></div>
+    <script src="../../../assets/vendor/live2dcubismcore.min.js"></script>
+    <script src="../../../assets/vendor/pixi.min.js"></script>
+    <script src="../../../assets/vendor/cubism4.min.js"></script>
+    <script type="module" src="pet.js"></script>
+  </body>
+</html>

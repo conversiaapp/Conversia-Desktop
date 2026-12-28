@@ -70,7 +70,42 @@ export async function createLive2D(canvas, def, state) {
     }
   }
 
+  // Top of what is actually drawn (hair, hat, ears), in window pixels. The
+  // model's bounds include empty canvas, and its meshes include hidden effects
+  // (smoke, sparkles), so read the rendered pixels of a centre strip instead:
+  // that skips props held out to the side, like a staff.
+  function headTop() {
+    const b = app.stage.getBounds(); // the stage has no transform: window pixels
+    const w = window.innerWidth;
+    const half = Math.max(8, w * 0.16);
+    const x0 = Math.max(0, w / 2 - half - b.x);
+    const x1 = Math.min(b.width, w / 2 + half - b.x);
+    if (x1 <= x0 || b.height <= 0) return b.y;
+    const frame = new PIXI.Rectangle(x0, 0, x1 - x0, Math.min(b.height, window.innerHeight - b.y));
+    let px;
+    try {
+      px = app.renderer.plugins.extract.pixels(app.stage, frame);
+    } catch {
+      return b.y;
+    }
+    // The texture's resolution is not the screen's: find the one that matches
+    // the size of what was read.
+    const res = [1, app.renderer.resolution, 2].find(
+      (r) => Math.round(frame.width * r) * Math.round(frame.height * r) * 4 === px.length,
+    );
+    if (!res) return b.y;
+    const cols = Math.round(frame.width * res);
+    const rows = Math.round(frame.height * res);
+    const need = Math.max(3, cols * 0.04); // solid pixels only: smoke and glow are see-through
+    for (let y = 0; y < rows; y++) {
+      let n = 0;
+      for (let x = 0; x < cols; x++) if (px[(y * cols + x) * 4 + 3] > 200 && ++n >= need) return b.y + y / res;
+    }
+    return b.y;
+  }
+
   return {
+    headTop,
     hit(x, y) {
       const b = model.getBounds();
       const insetX = b.width * 0.28;

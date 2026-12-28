@@ -104,6 +104,12 @@
       .av .sub { display: block; font-size: 11px; color: var(--muted); }
       .av .bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--blue); width: 0; transition: width 0.2s; }
       .av.busy { cursor: progress; opacity: 0.85; }
+      .pets { grid-template-columns: repeat(5, 1fr); }
+      .pets .img { aspect-ratio: 1; background: linear-gradient(180deg, #fff7f0, #ffe4d6); }
+      .pets .img img { object-fit: contain; object-position: center bottom; padding: 6px; box-sizing: border-box; }
+      .pets .av:not(.selected) .img img { filter: saturate(0.85); }
+      .how { margin: 6px 0 0; padding-left: 18px; color: var(--ink); line-height: 1.7; font-size: 13px; }
+      .how b { font-weight: 600; }
 
       .folders { border-top: 1px solid var(--line); }
       .folder { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--line); }
@@ -130,6 +136,7 @@
         </div>
         <nav id="nav">
           <button data-tab="avatar" class="on">Avatar</button>
+          <button data-tab="pet">Pet</button>
           <button data-tab="suara">Suara</button>
           <button data-tab="otak">Otak AI</button>
           <button data-tab="karakter">Kepribadian</button>
@@ -199,6 +206,37 @@
             <label class="row"><span>Ikut menikmati musik<small>Saat laptop memutar lagu atau video, avatar bergoyang mengikuti beat, muncul not musik dan equalizer. Suara hanya diukur di laptop ini, tidak direkam atau dikirim.</small></span><input data-k="musicReact" type="checkbox" /></label>
             <label class="row"><span>Tampilkan bar volume dan lagu yang diputar<small>Muncul sebentar setelah "kecilin suara", "putar lagu ...", atau "lagu berikutnya".</small></span><input data-k="actionHud" type="checkbox" /></label>
           </div>
+        </section>
+
+        <!-- =============================================================== Pet -->
+        <section class="tab" id="tab-pet">
+          <h1>Pet</h1>
+          <p class="lead">Teman kecil yang jalan-jalan di atas taskbar, di luar avatar utamamu. Pilih sampai 3. Semuanya sudah terpasang, tanpa unduhan.</p>
+          <div id="pets" class="av-grid pets"></div>
+          <p class="hint" id="pet-hint">Klik untuk mengeluarkan atau menyimpan pet.</p>
+
+          <h2>Tampilan</h2>
+          <div class="group">
+            <label class="row"><span>Ukuran pet</span><input data-k="petScale" type="range" min="0.6" max="1.6" step="0.1" /></label>
+          </div>
+
+          <h2>Tingkah laku</h2>
+          <div class="group">
+            <label class="row"><span>Mengejar kursor<small>Kalau mouse bergerak di dekat taskbar, pet kadang lari mengejarnya lalu menerkam.</small></span><input data-k="petChase" type="checkbox" /></label>
+            <label class="row"><span>Tidur saat laptop tidak dipakai<small>Setelah 2 menit tanpa keyboard dan mouse. Bangun sendiri saat kamu kembali.</small></span><input data-k="petSleep" type="checkbox" /></label>
+            <label class="row"><span>Mampir ke avatar<small>Sesekali pet jalan ke samping avatar lalu duduk menemaninya.</small></span><input data-k="petVisit" type="checkbox" /></label>
+          </div>
+
+          <h2>Cara main</h2>
+          <ul class="how">
+            <li><b>Elus</b>: klik pet, atau gosok-gosok dengan mouse. Keluar hati.</li>
+            <li><b>Tarik dan lempar</b>: dia jatuh, memantul, lalu pusing sebentar.</li>
+            <li><b>Klik kanan</b> pet untuk menu: lompat, tidur, ke avatar, simpan.</li>
+            <li><b>Suara atau chat</b>: "keluarin kucing hitam", "panggil kucingnya", "tidurin Wanko", "simpan semua pet".</li>
+            <li><b>Musik</b>: saat lagu diputar, pet ikut joget (butuh "Ikut menikmati musik" di tab Avatar).</li>
+            <li>Pet lain diajak kejar-kejaran, dan semua pet kaget saat timer atau pengingat berbunyi.</li>
+          </ul>
+          <p class="hint">Model pet: data sampel Live2D Inc. (Tororo &amp; Hijiki, Wanko, Koharu &amp; Haruto), dipakai dengan Live2D Free Material License.</p>
         </section>
 
         <!-- ============================================================= Suara -->

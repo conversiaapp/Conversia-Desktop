@@ -107,6 +107,7 @@ export function createEffects(state, els) {
   function setActive(on) {
     if (music.active === on) return;
     music.active = on;
+    window.conversia?.musicState?.(on); // pets dance along
     document.body.classList.toggle("music", on);
     els.eq.hidden = !on;
     if (!on) els.stage.style.transform = "";

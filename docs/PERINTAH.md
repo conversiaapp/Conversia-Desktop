@@ -16,6 +16,18 @@ tidak masalah.
 
 Nama yang dikenali: Fu Xuan, Ice Girl, Mao, Luna, Nova, Iris, Mia, Sophia.
 
+## 🐾 Pet
+| Kalimat | Hasil |
+|---|---|
+| ⚡ "keluarin kucing hitam", "tambahin Koharu", "munculin anjing" | Pet keluar ke atas taskbar (maksimal 3) |
+| ⚡ "simpan Wanko", "simpan semua pet" | Pet disimpan |
+| ⚡ "panggil kucingnya", "kucing sini" | Pet lari ke posisi mouse |
+| ⚡ "tidurin kucingnya", "bangunin Wanko" | Pet tidur / bangun (bukan PC) |
+| ⚡ "kucing lompat", "ajak main pet", "kucingnya ke avatar" | Lompat, main, duduk di samping avatar |
+
+Nama yang dikenali: Tororo / kucing putih, Hijiki / kucing hitam, Wanko / anjing, Koharu,
+Haruto. "Kucing" atau "pet" saja berarti semua pet yang sedang keluar.
+
 ## ▶️ YouTube & musik
 | Kalimat | Hasil |
 |---|---|

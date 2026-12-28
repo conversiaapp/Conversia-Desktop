@@ -70,6 +70,7 @@ import { createEffects } from "./effects.js";
       const d = def.type === "3d" ? await create3D(canvas, def, state) : await createLive2D(canvas, def, state);
       if (seq !== loadSeq) return d.destroy();
       driver = d;
+      placeBubble(); // a greeting may already be showing at the top
       window.__conversiaAvatar = { driver, def, state, speak: (t) => speak(t), playMp3: (b) => playMp3(b) }; // for dev tooling (snapshots)
     } catch (e) {
       console.error("avatar failed to load", e);
@@ -88,7 +89,10 @@ import { createEffects } from "./effects.js";
   }
 
   const overModel = (x, y) => !!driver?.hit(x, y);
-  window.addEventListener("resize", () => driver?.resize());
+  window.addEventListener("resize", () => {
+    driver?.resize();
+    placeBubble();
+  });
 
   // Eyes follow the mouse anywhere on screen.
   setInterval(async () => {
@@ -230,10 +234,33 @@ import { createEffects } from "./effects.js";
       }
     }
     els.bubble.hidden = false;
+    placeBubble();
     els.bubble.style.animation = "none";
     void els.bubble.offsetWidth;
     els.bubble.style.animation = "";
     if (!sticky) scheduleBubbleHide(text);
+  }
+
+  /**
+   * Puts the bubble just above the character's head instead of at the top of
+   * the window. A long bubble that does not fit above the head stays at the
+   * top edge and may cover the hair a little.
+   */
+  function placeBubble() {
+    if (els.bubble.hidden) return;
+    let head = null;
+    try {
+      head = driver?.headTop?.();
+    } catch {
+      head = null;
+    }
+    if (!Number.isFinite(head)) {
+      els.bubble.style.top = "";
+      return;
+    }
+    const gap = 12; // room for the tail
+    const top = Math.round(head - els.bubble.offsetHeight - gap);
+    els.bubble.style.top = Math.max(10, top) + "px";
   }
 
   function scheduleBubbleHide(text) {
@@ -465,14 +492,49 @@ import { createEffects } from "./effects.js";
     await handleText(text);
   }
 
+  /**
+   * Why the mic failed, in words the user can act on. Windows has one privacy
+   * switch for all desktop apps; the app cannot flip it, so it opens that page
+   * and the user only has to switch it on. After that, "Coba lagi" works
+   * without restarting the app.
+   */
+  async function explainMicError(err) {
+    const name = err?.name || "";
+    const retry = { label: "Coba lagi", ghost: true, onClick: () => toggleListen() };
+    if (name === "NotFoundError" || name === "OverconstrainedError") {
+      showBubble("Aku nggak menemukan mikrofon. Colok mikrofon atau headset dulu, lalu coba lagi.", {
+        actions: [{ label: "Buka pengaturan suara", onClick: () => api.openSoundSettings?.() }, retry],
+        sticky: true,
+      });
+      return;
+    }
+    if (name === "NotReadableError" || name === "AbortError") {
+      showBubble("Mikrofonnya lagi dipakai aplikasi lain (misalnya Zoom atau Discord). Tutup dulu, lalu coba lagi.", {
+        actions: [retry],
+        sticky: true,
+      });
+      return;
+    }
+    const status = await api.micStatus?.().catch(() => "unknown");
+    showBubble(
+      status === "denied" || status === "restricted"
+        ? "Windows memblokir mikrofon untuk aplikasi desktop. Aku bukain pengaturannya: nyalakan \"Izinkan aplikasi desktop mengakses mikrofon\", lalu tekan Coba lagi."
+        : "Mikrofon belum bisa dipakai. Aku bukain pengaturan mikrofon Windows: pastikan aksesnya menyala, lalu tekan Coba lagi.",
+      {
+        actions: [{ label: "Buka pengaturan mikrofon", onClick: () => api.openMicSettings?.() }, retry],
+        sticky: true,
+      },
+    );
+  }
+
   async function record() {
     let stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
-    } catch {
-      showBubble("Mikrofon nggak bisa dipakai. Cek izin mikrofon di Windows ya.");
+    } catch (err) {
+      await explainMicError(err);
       return null;
     }
 
@@ -665,7 +727,10 @@ import { createEffects } from "./effects.js";
     else lastActive = Date.now(); // count from the change, not from the last use
     effects.apply();
   });
-  api.onResized(() => driver?.resize());
+  api.onResized(() => {
+    driver?.resize();
+    placeBubble();
+  });
   api.onDownload(({ name, progress }) => {
     if (progress >= 1) setStatus(null);
     else setStatus("thinking", `Mengunduh ${name} ${Math.round(progress * 100)}%`);

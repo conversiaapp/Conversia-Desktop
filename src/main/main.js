@@ -27,6 +27,7 @@ const {
   shell,
   Notification,
   powerMonitor,
+  systemPreferences,
 } = require("electron");
 const reminders = require("./reminders");
 
@@ -40,6 +41,7 @@ const api = require("./api");
 const assistant = require("./assistant");
 const skills = require("./skills");
 const avatars = require("./avatars");
+const pets = require("./pets");
 const sync = require("./sync");
 const secrets = require("./secrets");
 const voice = require("./providers/voice");
@@ -236,6 +238,7 @@ function notify(text, { speak = true } = {}) {
   if (s.notifyViaAvatar || !Notification.isSupported()) {
     showCompanion();
     sendToCompanion("companion:say", { text, speak, notify: true });
+    pets.alert();
   } else {
     const n = new Notification({ title: "Conversia", body: text, icon: ICON });
     n.on("click", () => showCompanion());
@@ -319,10 +322,11 @@ function openBilling() {
   shell.openExternal(`${base.replace(/\/+$/, "")}/billing`);
 }
 
-function openSettings() {
+function openSettings(tab) {
   if (settingsWin && !settingsWin.isDestroyed()) {
     settingsWin.show();
     settingsWin.focus();
+    if (tab) settingsWin.webContents.send("settings:tab", tab);
     return;
   }
   settingsWin = new BrowserWindow({
@@ -345,6 +349,7 @@ function openSettings() {
     },
   });
   settingsWin.loadURL(appUrl("src/renderer/settings/index.html"));
+  if (tab) settingsWin.webContents.once("did-finish-load", () => settingsWin?.webContents.send("settings:tab", tab));
   sync.pull(); // pick up changes made on the web
   settingsWin.on("closed", () => {
     settingsWin = null;
@@ -464,6 +469,7 @@ function refreshTray() {
       { label: `Ajak bicara${registeredHotkey ? `  (${prettyKey(registeredHotkey)})` : ""}`, click: () => talkHotkey() },
       { type: "separator" },
       { label: "Ganti avatar", submenu: avatarMenuItems() },
+      { label: "Pet", submenu: petMenuItems() },
       { label: "Pengaturan", click: () => openSettings() },
       { label: "Buka Conversia Assistant di web", click: () => openWebAssistant() },
       { type: "separator" },
@@ -480,6 +486,34 @@ function refreshTray() {
       { label: "Keluar dari Conversia", click: () => app.quit() },
     ]),
   );
+}
+
+function petMenuItems() {
+  const on = settings.get().pets || [];
+  const full = on.length >= pets.MAX_PETS;
+  return [
+    ...pets.list().map((p) => ({
+      label: `${p.name} · ${p.kind}`,
+      type: "checkbox",
+      checked: p.active,
+      enabled: p.active || !full,
+      click: (item) => {
+        const cur = settings.get().pets || [];
+        settings.set({ pets: item.checked ? [...cur, p.id] : cur.filter((x) => x !== p.id) });
+        pets.apply();
+        petsChanged();
+      },
+    })),
+    { type: "separator" },
+    { label: on.length ? "Simpan semua pet" : `Pilih sampai ${pets.MAX_PETS} pet`, enabled: on.length > 0, click: () => (settings.set({ pets: [] }), pets.apply(), petsChanged()) },
+    { label: "Atur pet...", click: () => openSettings("pet") },
+  ];
+}
+
+/** Pets were added or put away outside the settings window. */
+function petsChanged() {
+  refreshTray();
+  if (settingsWin && !settingsWin.isDestroyed()) settingsWin.webContents.send("settings:synced");
 }
 
 function applyLaunchAtStartup(on) {
@@ -564,6 +598,7 @@ function skillContext() {
       showCompanion();
       if (companion) Menu.buildFromTemplate(avatarMenuItems()).popup({ window: companion });
     },
+    pet: (action, name) => pets.command(action, name),
     changeAvatar: (name) => {
       const a = avatars.byName(name);
       if (!a) return { ok: false, names: avatars.CATALOG.map((x) => x.name) };
@@ -672,6 +707,26 @@ function setupIpc() {
   ipcMain.on("companion:open-settings", (e) => {
     if (fromCompanion(e)) openSettings();
   });
+  // Microphone: Windows decides for all desktop apps with one privacy switch
+  // that no app may flip itself. We can only read it and open that page.
+  ipcMain.handle("companion:mic-status", (e) => {
+    if (!fromCompanion(e)) return "unknown";
+    try {
+      return process.platform === "win32" || process.platform === "darwin"
+        ? systemPreferences.getMediaAccessStatus("microphone")
+        : "unknown";
+    } catch {
+      return "unknown";
+    }
+  });
+  ipcMain.on("companion:open-mic-settings", (e) => {
+    if (!fromCompanion(e)) return;
+    if (process.platform === "win32") shell.openExternal("ms-settings:privacy-microphone");
+    else if (process.platform === "darwin") shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone");
+  });
+  ipcMain.on("companion:open-sound-settings", (e) => {
+    if (fromCompanion(e) && process.platform === "win32") shell.openExternal("ms-settings:sound");
+  });
   ipcMain.on("companion:open-billing", (e) => {
     if (fromCompanion(e)) openBilling();
   });
@@ -706,6 +761,7 @@ function setupIpc() {
     const allowedKeys = [
       "backendUrl", "frontendUrl", "language", "avatarScale", "hotkey", "launchAtStartup", "followCursor", "lockPosition", "musicReact", "actionHud",
       "avatarIdle", "idleSeconds", "notifyViaAvatar", "showHotkey", "breakEveryMin", "weatherCity",
+      "pets", "petScale", "petChase", "petSleep", "petVisit",
       "voiceReplies", "cloudVoice", "sttProvider", "ttsProvider", "voiceStyle", "voiceName", "openaiVoice",
       "elevenVoiceId", "elevenModel", "fishVoiceId", "fishModel", "speechRate", "voiceVolume",
       "llmProvider", "llmModels", "llmBaseUrls", "llmFallback",
@@ -718,6 +774,7 @@ function setupIpc() {
     if (next.launchAtStartup !== before.launchAtStartup) applyLaunchAtStartup(next.launchAtStartup);
     if (next.hotkey !== before.hotkey || next.showHotkey !== before.showHotkey) registerHotkey();
     if (next.historyDays !== before.historyDays) assistant.applyHistorySetting();
+    if (JSON.stringify(next.pets) !== JSON.stringify(before.pets) || next.petScale !== before.petScale) pets.apply();
     if (next.avatarScale !== before.avatarScale && companion) {
       const b = companion.getBounds();
       const size = companionSize();
@@ -735,6 +792,8 @@ function setupIpc() {
     };
   });
   ipcMain.handle("avatars:list", (e) => (fromSettings(e) ? avatars.list() : null));
+  ipcMain.handle("pets:list", (e) => (fromSettings(e) ? { list: pets.list(), max: pets.MAX_PETS, pats: settings.get().petPats || {} } : null));
+  ipcMain.on("companion:music", (e, on) => fromCompanion(e) && pets.setMusic(on));
   ipcMain.handle("avatars:select", async (e, id) => {
     if (!fromSettings(e) || !avatars.byId(id)) return { ok: false };
     const res = await selectAvatar(id);
@@ -858,6 +917,14 @@ app.whenReady().then(() => {
 
   createCompanion();
   createTray();
+  pets.init({
+    appUrl,
+    settings,
+    preload: path.join(__dirname, "..", "preload", "pet.js"),
+    getCompanion: () => companion,
+    openSettings,
+    onChange: petsChanged,
+  });
   registerHotkey();
   skills.warmUp();
   sync.start(applyRemoteSettings);
@@ -877,6 +944,27 @@ app.whenReady().then(() => {
       getSettingsWin: () => settingsWin,
       extra: async (log) => {
         const out = selftestArg.slice("--selftest=".length);
+        // SELFTEST_PETS=tororo,hijiki : open pets, then capture each window (SELFTEST_PET_JS=<file> runs in each first).
+        if (process.env.SELFTEST_PETS) {
+          const fs = require("fs");
+          settings.set({ pets: process.env.SELFTEST_PETS.split(","), ...JSON.parse(process.env.SELFTEST_PET_SETTINGS || "{}") });
+          pets.apply();
+          const petJs = process.env.SELFTEST_PET_JS ? fs.readFileSync(process.env.SELFTEST_PET_JS, "utf8") : null;
+          for (const step of (process.env.SELFTEST_PET_STEPS || "4000").split(",")) {
+            const [ms, action] = step.split(":");
+            await new Promise((r) => setTimeout(r, Number(ms)));
+            if (action) log("pet-command", action, JSON.stringify(pets.command(action)));
+            for (const [id, p] of pets._pets) {
+              const info = await p.win.webContents.executeJavaScript(petJs || "JSON.stringify({ mode: __pet.state.mode, box: __pet.box, fit: __pet.fit, groups: __pet.groups() })");
+              log("pet", id, p.mode, info, JSON.stringify(p.win.getBounds()));
+              try {
+                fs.writeFileSync(path.join(out, `pet-${id}-${ms}${action || ""}.png`), (await p.win.webContents.capturePage()).toPNG());
+              } catch (err) {
+                log("pet-capture-failed", id, err.message);
+              }
+            }
+          }
+        }
         // SELFTEST_SETTINGS='{"llmProvider":"custom",...}' : settings for the asks below.
         if (process.env.SELFTEST_SETTINGS) log("settings", JSON.stringify(settings.set(JSON.parse(process.env.SELFTEST_SETTINGS)).llmProvider));
         // SELFTEST_TOKEN=<jwt> : sign in the throwaway selftest profile after SELFTEST_SETTINGS, e.g. against a mock backend.

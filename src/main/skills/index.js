@@ -374,6 +374,12 @@ async function changeAvatar({ name }, ctx) {
   return done(r.needsDownload ? `Oke, aku unduh ${r.name} dulu ya (${r.sizeMB} MB), sebentar.` : `Oke, sekarang aku jadi ${r.name}!`);
 }
 
+// ------------------------------------------------------------------ pets ----
+async function pet({ action, name }, ctx) {
+  const r = ctx.pet ? ctx.pet(action, name) : { ok: false, error: "Pet belum siap." };
+  return r.ok ? done(r.text) : fail(r.error);
+}
+
 // --------------------------------------------------------------- folders ----
 const FOLDER_KEYS = {
   downloads: "downloads",
@@ -694,6 +700,7 @@ const SKILLS = {
   get_weather: getWeather,
   copy_to_clipboard: copyToClipboard,
   create_note: createNote,
+  pet,
   system_power: systemPower,
   ...Object.fromEntries(Object.entries(files).filter(([k]) => !k.startsWith("_"))),
 };

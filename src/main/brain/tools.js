@@ -178,6 +178,15 @@ const PC_TOOLS = [
     },
     ["action"],
   ),
+  fn(
+    "pet",
+    "Control the desktop pets that walk on the taskbar: Tororo (white cat), Hijiki (black cat), Wanko (dog in a bowl), Koharu and Haruto (chibi kids). show = bring a pet out, hide = put it away (no name: all), come = run to the mouse, sleep/wake, jump, play, visit = sit next to you (the avatar). 'Tidurin kucingnya' means the pet, never the PC.",
+    {
+      action: { type: "string", enum: ["show", "hide", "come", "sleep", "wake", "jump", "play", "visit"] },
+      name: { type: "string", description: "Pet name or kind, e.g. 'Hijiki' or 'kucing hitam'. Empty = every pet out now (or Tororo for show)." },
+    },
+    ["action"],
+  ),
 ];
 
 
@@ -235,6 +244,7 @@ const CAPABILITY = {
   copy_to_clipboard: "pc",
   create_note: "pc",
   change_avatar: "pc",
+  pet: "pc",
   open_url: "web",
   web_search: "web",
   open_app: "apps",

@@ -2,6 +2,37 @@
 
 Semua perubahan penting dicatat di sini. Format: versi terbaru di atas.
 
+## Belum dirilis — 28 Desember 2026
+
+### Pet desktop
+- Pet baru yang jalan-jalan di atas taskbar, terpisah dari avatar: **Tororo** (kucing putih),
+  **Hijiki** (kucing hitam), **Wanko** (anjing di mangkuk), **Koharu** dan **Haruto** (chibi).
+  Model sampel resmi Live2D bergaya anime, sudah ikut terpasang (sekitar 7 MB), tanpa unduhan.
+- Pilih sampai 3 di tab baru **Pengaturan → Pet**, atau di tray → **Pet**. Ada ukuran pet dan
+  saklar Mengejar kursor, Tidur saat laptop tidak dipakai, Mampir ke avatar.
+- Tingkah laku: jalan, lari, merapikan bulu, duduk, lompat; mengejar kursor lalu menerkam;
+  kejar-kejaran antar pet; mampir dan duduk di samping avatar; tidur setelah 2 menit tidak
+  dipakai; joget saat musik diputar; kaget saat timer atau pengingat berbunyi.
+- Interaksi: klik atau gosok untuk mengelus (hati, jumlah elusan tersimpan); tarik dan lempar
+  (memantul lalu pusing); klik kanan untuk menu.
+- Perintah: "keluarin kucing hitam", "panggil kucingnya", "tidurin Wanko", "simpan semua pet".
+  Otak AI juga bisa memakai tool `pet`. "Tidurin kucingnya" tidak membuat PC sleep.
+- Detail dan ide berikutnya: `docs/PETS.md`. Lisensi model: `assets/pets/LICENSE.md`.
+
+### Balon chat
+- Balon chat sekarang muncul tepat di atas kepala karakter, bukan di ujung atas jendela. Posisinya ikut karakter masing-masing: topi Mao, rambut Luna, dan seterusnya.
+  - Live2D: driver membaca piksel yang benar-benar tergambar di jalur tengah (`headTop()` di `avatar-live2d.js`). Asap, kilau, dan properti di samping seperti tongkat tidak ikut dihitung.
+  - 3D: puncak bounding box model diproyeksikan ke layar (`headTop()` di `avatar-3d.js`).
+  - Balon yang terlalu panjang untuk muat di atas kepala tetap mentok di atas jendela dan boleh menutupi sedikit rambut.
+  - Posisi dihitung ulang saat balon muncul, saat jendela di-resize, dan saat avatar ganti.
+
+### Mikrofon
+- Kalau mikrofon tidak bisa dipakai, avatar sekarang bilang sebabnya dan memberi tombol:
+  - **Diblokir Windows**: tombol **Buka pengaturan mikrofon** membuka Pengaturan Windows → Privasi → Mikrofon (`ms-settings:privacy-microphone`). Nyalakan "Izinkan aplikasi desktop mengakses mikrofon", lalu tekan **Coba lagi**. Tidak perlu restart aplikasi.
+  - **Tidak ada mikrofon**: tombol **Buka pengaturan suara**.
+  - **Dipakai aplikasi lain** (Zoom, Discord): minta ditutup dulu, lalu **Coba lagi**.
+- Aplikasi tidak bisa menyalakan izin mikrofon sendiri: Windows hanya mengizinkan user yang menggeser saklarnya. Status izin dibaca lewat `systemPreferences.getMediaAccessStatus("microphone")`.
+
 ## 1.4.0 — 27 Desember 2026
 
 ### Avatar saat tidak dipakai

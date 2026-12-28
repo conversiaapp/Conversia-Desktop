@@ -210,6 +210,11 @@ export async function create3D(canvas, def, state) {
   }
 
   return {
+    /** Top of the head (hair included), in window pixels. */
+    headTop() {
+      const p = new THREE.Vector3(0, box.max.y, 0).project(camera);
+      return ((1 - p.y) / 2) * window.innerHeight;
+    },
     hit(x, y) {
       const r = bodyRect();
       const insetX = (r.x1 - r.x0) * 0.12;

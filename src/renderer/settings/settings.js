@@ -532,6 +532,39 @@
     }
   }
 
+  // ----------------------------------------------------------------- pets --
+  async function renderPets() {
+    const r = await api.pets();
+    if (!r) return;
+    const root = $("pets");
+    root.innerHTML = "";
+    const active = r.list.filter((p) => p.active).length;
+    for (const p of r.list) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "av" + (p.active ? " selected" : "");
+      const pats = r.pats[p.id] || 0;
+      b.innerHTML = `<div class="img"><img alt="" /></div><div class="meta"><span class="name"></span><span class="sub"></span></div>`;
+      const img = b.querySelector("img");
+      img.src = p.thumb;
+      img.onerror = () => img.replaceWith(Object.assign(document.createElement("span"), { textContent: p.name[0] }));
+      b.querySelector(".name").textContent = p.name;
+      b.querySelector(".sub").textContent = p.active ? (pats ? `Di layar · dielus ${pats}x` : "Di layar") : p.kind;
+      b.addEventListener("click", async () => {
+        if (!p.active && active >= r.max) {
+          $("pet-hint").textContent = `Paling banyak ${r.max} pet sekaligus. Simpan salah satu dulu.`;
+          return;
+        }
+        const ids = r.list.filter((x) => x.active && x.id !== p.id).map((x) => x.id);
+        if (!p.active) ids.push(p.id);
+        await save({ pets: ids });
+        $("pet-hint").textContent = p.active ? `${p.name} disimpan dulu.` : `${p.name} keluar! Lihat di atas taskbar.`;
+        renderPets();
+      });
+      root.appendChild(b);
+    }
+  }
+
   async function choose(a) {
     if (busyId || a.selected) return;
     busyId = a.id;
@@ -575,6 +608,8 @@
     renderAllPanels();
   });
   api.avatars().then(renderAvatars);
+  renderPets();
+  api.onTab((tab) => document.querySelector(`nav [data-tab="${tab}"]`)?.click());
 
   // Changed on another device (web app): show the new values.
   api.onSynced(async () => {
@@ -582,5 +617,6 @@
     S = r.settings;
     renderAllPanels();
     renderAvatars(await api.avatars());
+    renderPets();
   });
 })();

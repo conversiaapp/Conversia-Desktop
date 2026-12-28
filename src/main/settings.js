@@ -67,6 +67,13 @@ const BUILT_IN = {
   breakEveryMin: 0, // remind to take a break after N minutes of continuous use (0 = off)
   weatherCity: "", // default city for "cuaca hari ini"
   companionBounds: null,
+  // ---- desktop pets (Live2D sample animals that walk on the taskbar)
+  pets: [], // ids from pets.CATALOG, at most 3
+  petScale: 1,
+  petChase: true, // run after the mouse when it moves near the taskbar
+  petSleep: true, // nap when the PC is not used for 2 minutes
+  petVisit: true, // sometimes walk over and sit next to the avatar
+  petPats: {}, // id -> times patted (shown in Pengaturan > Pet)
   // ---- voice: listening (speech-to-text)
   sttProvider: "conversia",
   language: "id", // speech recognition hint and reply language
@@ -154,6 +161,14 @@ function validate(next, cur) {
   next.frontendUrl = cleanUrl(next.frontendUrl, cur.frontendUrl);
   next.assetsUrl = cleanUrl(next.assetsUrl, cur.assetsUrl);
   next.avatarScale = num(next.avatarScale, 0.5, 2, 1);
+  next.petScale = num(next.petScale, 0.6, 1.6, 1);
+  next.pets = [...new Set((Array.isArray(next.pets) ? next.pets : []).filter((id) => typeof id === "string" && /^[a-z]{2,20}$/.test(id)))].slice(0, 3);
+  next.petPats = Object.fromEntries(
+    Object.entries(next.petPats && typeof next.petPats === "object" ? next.petPats : {})
+      .filter(([k, v]) => /^[a-z]{2,20}$/.test(k) && Number.isFinite(v))
+      .slice(0, 20)
+      .map(([k, v]) => [k, Math.max(0, Math.min(1e7, Math.round(v)))]),
+  );
   next.language = ["id", "en", "zh", "ja", "ko"].includes(next.language) ? next.language : "id";
   for (const key of ["sttProvider", "ttsProvider", "llmProvider", "personality", "voiceStyle", "voiceName", "openaiVoice"]) {
     next[key] = oneOf(key, next[key], BUILT_IN[key]);
@@ -169,7 +184,7 @@ function validate(next, cur) {
   next.speechRate = num(next.speechRate, 0.8, 1.3, 1);
   next.voiceVolume = num(next.voiceVolume, 0.2, 1, 0.9);
   next.agentMaxSteps = Math.round(num(next.agentMaxSteps, 1, 12, 6));
-  for (const k of ["followCursor", "lockPosition", "musicReact", "actionHud", "voiceReplies", "llmFallback", "agentEnabled", "confirmRisky", "launchAtStartup", "notifyViaAvatar"]) {
+  for (const k of ["followCursor", "lockPosition", "musicReact", "actionHud", "voiceReplies", "llmFallback", "agentEnabled", "confirmRisky", "launchAtStartup", "notifyViaAvatar", "petChase", "petSleep", "petVisit"]) {
     next[k] = !!next[k];
   }
   next.elevenVoiceId = text(next.elevenVoiceId, 64).trim();

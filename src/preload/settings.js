@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld("conversiaSettings", {
   avatars: () => ipcRenderer.invoke("avatars:list"),
   selectAvatar: (id) => ipcRenderer.invoke("avatars:select", id),
   onSynced: (cb) => ipcRenderer.on("settings:synced", () => cb()),
+  onTab: (cb) => ipcRenderer.on("settings:tab", (_e, tab) => cb(tab)),
+  pets: () => ipcRenderer.invoke("pets:list"),
   onAvatarProgress: (cb) => ipcRenderer.on("avatars:progress", (_e, p) => cb(p)),
   // API keys: write-only; the answer is masked ("••••last4")
   setKey: (name, value) => ipcRenderer.invoke("secrets:set", name, value),
