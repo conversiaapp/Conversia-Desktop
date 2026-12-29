@@ -37,6 +37,7 @@ const assistant = require("./assistant");
 const skills = require("./skills");
 const avatars = require("./avatars");
 const pets = require("./pets");
+const fullscreen = require("./fullscreen");
 // Used by ipc.js; still loaded here so the start-up order stays as it was.
 const api = require("./api"); // eslint-disable-line no-unused-vars
 const secrets = require("./secrets"); // eslint-disable-line no-unused-vars
@@ -206,6 +207,26 @@ function createCompanion() {
   companion.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   companion.webContents.on("will-navigate", (e) => e.preventDefault());
   if (DEV) companion.webContents.openDevTools({ mode: "detach" });
+}
+
+// A full-screen video, game or presentation in front: the avatar and pets step
+// aside, and come back when it ends (only if they were showing). Setting
+// hideOnFullscreen: false keeps them on top as before.
+let companionHiddenForFullscreen = false;
+function watchFullscreen() {
+  fullscreen.watch((busy) => {
+    if (settings.get().hideOnFullscreen === false) busy = false;
+    pets.setFullscreenHidden(busy);
+    if (!companion || companion.isDestroyed()) return;
+    if (busy && companion.isVisible()) {
+      companionHiddenForFullscreen = true;
+      companion.hide();
+    } else if (!busy && companionHiddenForFullscreen) {
+      companionHiddenForFullscreen = false;
+      companion.showInactive();
+    }
+    refreshTray();
+  });
 }
 
 function showCompanion(focus = false) {
@@ -605,6 +626,7 @@ app.whenReady().then(() => {
     onChange: petsChanged,
   });
   registerHotkey();
+  watchFullscreen();
   skills.warmUp();
   sync.start(applyRemoteSettings);
   // Reminders start after the avatar's greeting, so a missed one is not hidden by it.
@@ -648,5 +670,6 @@ app.on("before-quit", () => {
 
 app.on("will-quit", () => {
   globalShortcut.unregisterAll();
+  fullscreen.stop();
   skills.dispose();
 });

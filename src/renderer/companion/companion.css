@@ -72,6 +72,12 @@ body.dragging #stage {
   border-radius: 3px;
 }
 
+/* more text below: fade the last line so it reads as scrollable */
+.bubble.more {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
 .bubble::-webkit-scrollbar {
   display: none;
 }

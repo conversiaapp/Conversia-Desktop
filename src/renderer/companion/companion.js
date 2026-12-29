@@ -210,6 +210,9 @@ import { createEffects } from "./effects.js";
 
   // ============================================================ bubble =====
   let bubbleTimer = null;
+  const MIN_BUBBLE = 72; // px: below this the bubble may overlap the hair rather than become unreadable
+  const MAX_BUBBLE = 200;
+  els.bubble.addEventListener("scroll", () => markBubbleScroll());
   function showBubble(text, { user = false, actions = null, sticky = false } = {}) {
     clearTimeout(bubbleTimer);
     poke("bubble");
@@ -243,8 +246,8 @@ import { createEffects } from "./effects.js";
 
   /**
    * Puts the bubble just above the character's head instead of at the top of
-   * the window. A long bubble that does not fit above the head stays at the
-   * top edge and may cover the hair a little.
+   * the window. A long bubble is kept to the room above the head and scrolls
+   * (with a faded edge), so it no longer covers the hair (KNOWN-ISSUES B4).
    */
   function placeBubble() {
     if (els.bubble.hidden) return;
@@ -256,11 +259,22 @@ import { createEffects } from "./effects.js";
     }
     if (!Number.isFinite(head)) {
       els.bubble.style.top = "";
+      els.bubble.style.maxHeight = "";
+      markBubbleScroll();
       return;
     }
     const gap = 12; // room for the tail
+    const margin = 10;
+    els.bubble.style.maxHeight = Math.max(MIN_BUBBLE, Math.min(MAX_BUBBLE, Math.round(head - gap - margin))) + "px";
     const top = Math.round(head - els.bubble.offsetHeight - gap);
-    els.bubble.style.top = Math.max(10, top) + "px";
+    els.bubble.style.top = Math.max(margin, top) + "px";
+    markBubbleScroll();
+  }
+
+  /** Fade the bottom edge while there is more text to scroll to. */
+  function markBubbleScroll() {
+    const b = els.bubble;
+    b.classList.toggle("more", b.scrollHeight - b.scrollTop - b.clientHeight > 4);
   }
 
   function scheduleBubbleHide(text) {

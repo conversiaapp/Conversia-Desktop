@@ -68,6 +68,7 @@ const BUILT_IN = {
   breakEveryMin: 0, // remind to take a break after N minutes of continuous use (0 = off)
   weatherCity: "", // default city for "cuaca hari ini"
   companionBounds: null,
+  hideOnFullscreen: true, // avatar and pets step aside while a full-screen video, game or presentation is in front
   // ---- desktop pets (Live2D sample animals that walk on the taskbar)
   pets: [], // ids from pets.CATALOG, at most 3
   petScale: 1,
@@ -163,6 +164,7 @@ function validate(next, cur) {
   next.assetsUrl = cleanUrl(next.assetsUrl, cur.assetsUrl);
   next.avatarScale = num(next.avatarScale, 0.5, 2, 1);
   next.petScale = num(next.petScale, 0.6, 1.6, 1);
+  next.hideOnFullscreen = next.hideOnFullscreen !== false;
   next.pets = [...new Set((Array.isArray(next.pets) ? next.pets : []).filter((id) => typeof id === "string" && /^[a-z]{2,20}$/.test(id)))].slice(0, 3);
   next.petPats = Object.fromEntries(
     Object.entries(next.petPats && typeof next.petPats === "object" ? next.petPats : {})

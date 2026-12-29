@@ -37,6 +37,7 @@ const pets = new Map(); // id -> pet
 let timer = null;
 let musicOn = false;
 let lastCursor = { x: 0, y: 0, at: 0 };
+let hiddenForFullscreen = false;
 
 const byId = (id) => CATALOG.find((p) => p.id === id);
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -129,7 +130,7 @@ function createPet(def, index) {
   win.setVisibleOnAllWorkspaces(true);
   win.loadURL(deps.appUrl(`src/renderer/pet/index.html?pet=${encodeURIComponent(def.id)}&file=${encodeURIComponent(def.file)}${def.hopper ? "&hop=1" : ""}`));
   win.once("ready-to-show", () => {
-    win.showInactive();
+    if (!hiddenForFullscreen) win.showInactive();
     win.setIgnoreMouseEvents(true, { forward: true });
   });
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -534,6 +535,16 @@ function command(action, name) {
   return { ok: true, text: say[action] || `${who} siap.` };
 }
 
+/** Hide every pet while a full-screen app is in front (B6), and bring them back after. */
+function setFullscreenHidden(hidden) {
+  hiddenForFullscreen = !!hidden;
+  for (const p of pets.values()) {
+    if (!alive(p.win)) continue;
+    if (hiddenForFullscreen) p.win.hide();
+    else p.win.showInactive();
+  }
+}
+
 function init(options) {
   deps = options;
   const { ipcMain } = require("electron");
@@ -550,4 +561,4 @@ function names() {
   return CATALOG.map((p) => p.name);
 }
 
-module.exports = { CATALOG, MAX_PETS, init, apply, list, setMusic, alert, command, byName, names, _pets: pets };
+module.exports = { CATALOG, MAX_PETS, init, apply, list, setMusic, alert, command, byName, names, setFullscreenHidden, _pets: pets };
