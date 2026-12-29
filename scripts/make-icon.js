@@ -1,4 +1,7 @@
-// Builds square app/tray icons from assets/icon.png.  Run: npx electron scripts/make-icon.js
+// Builds the app, installer and tray icons from assets/icon.png: the Conversia
+// dashboard icon (blue head on white, 1024px square, from the web's
+// public/brand set). Each output is that square with rounded corners.
+// Run: npx electron scripts/make-icon.js
 const { app, BrowserWindow } = require("electron");
 const fs = require("fs");
 const path = require("path");
@@ -20,15 +23,16 @@ app.whenReady().then(async () => {
         const s = Math.min(box / img.width, box / img.height);
         const w = img.width * s, h = img.height * s;
         g.imageSmoothingQuality = "high";
+        ${bg ? "g.clip();" : ""}
         g.drawImage(img, (${size} - w) / 2, (${size} - h) / 2, w, h);
         res(c.toDataURL("image/png").split(",")[1]);
       };
       img.src = "data:image/png;base64,${src}";
     })`);
   const out = (file, b64) => fs.writeFileSync(file, Buffer.from(b64, "base64"));
-  out(path.join(ROOT, "build", "icon.png"), await render(512, -0.06, "#ffffff"));
-  out(path.join(ROOT, "assets", "app-icon.png"), await render(256, -0.06, "#ffffff"));
-  out(path.join(ROOT, "assets", "tray.png"), await render(32, -0.22, null));
+  out(path.join(ROOT, "build", "icon.png"), await render(512, 0, "#ffffff"));
+  out(path.join(ROOT, "assets", "app-icon.png"), await render(256, 0, "#ffffff"));
+  out(path.join(ROOT, "assets", "tray.png"), await render(32, 0, "#ffffff"));
   console.log("icons written");
   app.quit();
 });
