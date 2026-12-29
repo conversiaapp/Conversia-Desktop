@@ -54,6 +54,7 @@
     ceria: { label: "Ceria", desc: "Lucu, manis, dan semangat. Sesekali bilang 'hehe' atau 'siap!'." },
     kalem: { label: "Kalem", desc: "Lembut dan tenang. Singkat, tanpa banyak seruan." },
     profesional: { label: "Profesional", desc: "Sopan dan efisien, langsung ke inti." },
+    pacar: { label: "Pacar", desc: "Manis, perhatian dan sedikit menggoda." },
     custom: { label: "Tulis sendiri", desc: "Jelaskan karakter yang kamu mau." },
   };
   const CAPS = {
@@ -189,18 +190,46 @@
     ["speech-1.5", "Speech 1.5"],
   ];
   const opts = (list) => list.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("");
+  // [id, name, description, has the cute style, gender]
+  const CLOUD_VOICES = [
+    ["nova", "Mentari", "ceria", true, "f"],
+    ["shimmer", "Embun", "lembut", true, "f"],
+    ["coral", "Senja", "hangat", true, "f"],
+    ["tirta", "Tirta", "kalem", true, "f"],
+    ["langit", "Langit", "netral", true, "n"],
+    ["bayu", "Bayu", "lembut", false, "m"],
+    ["bara", "Bara", "berat", false, "m"],
+  ];
+  // Premium voices are picked on the web; listed here only when sync brought one in.
+  const PREMIUM_VOICES = [
+    ["kirana", "Kirana", "premium", false, "f"],
+    ["aurora", "Aurora", "premium", false, "f"],
+  ];
+  const GENDERS = [["f", "Perempuan"], ["m", "Pria"], ["n", "Netral"]];
+  const voiceGroups = (list) =>
+    GENDERS.map(([g, label]) => {
+      const items = list.filter((v) => v[4] === g);
+      return items.length ? `<optgroup label="${label}">${opts(items.map(([v, name, desc]) => [v, `${name} (${desc})`]))}</optgroup>` : "";
+    }).join("");
+  let sampleAudio = null;
+  function playVoiceSample() {
+    const v = CLOUD_VOICES.find((x) => x[0] === S.voiceName) || CLOUD_VOICES[0];
+    const style = v[3] && S.voiceStyle === "cute" ? "cute" : "natural";
+    if (sampleAudio) sampleAudio.pause();
+    sampleAudio = new Audio(`../../../assets/voice-samples/${v[0]}-${style}.mp3`);
+    sampleAudio.play().catch(() => {});
+  }
 
   function renderTts() {
     const p = S.ttsProvider;
     let h = "";
     if (p === "conversia") {
-      h = `<label class="field"><span>Suara</span><select data-k="voiceName">${opts([
-        ["nova", "Nova (ceria)"],
-        ["shimmer", "Shimmer (lembut)"],
-        ["coral", "Coral (hangat)"],
-      ])}</select></label>
+      // Conversia Cloud voices: our names; samples are bundled in assets/voice-samples.
+      const premium = PREMIUM_VOICES.find((v) => v[0] === S.voiceName);
+      h = `<label class="field"><span>Suara</span><div class="inline"><select data-k="voiceName">${voiceGroups(premium ? [...CLOUD_VOICES, premium] : CLOUD_VOICES)}</select>
+      <button class="btn ghost" id="voice-sample" type="button">▶ Dengar contoh</button></div></label>
       <label class="field"><span>Gaya</span><select data-k="voiceStyle">${opts([
-        ["cute", "Cewek lucu"],
+        ["cute", "Imut"],
         ["natural", "Natural"],
       ])}</select></label>`;
     } else if (p === "elevenlabs") {
@@ -231,6 +260,7 @@
     const sel = document.querySelector('[data-k="elevenVoiceId"]');
     if (sel && S.elevenVoiceId) sel.insertAdjacentHTML("beforeend", `<option value="${esc(S.elevenVoiceId)}">Suara tersimpan</option>`);
     $("eleven-load")?.addEventListener("click", loadElevenVoices);
+    $("voice-sample")?.addEventListener("click", playVoiceSample);
     renderKeys();
     fillAll($("tts-detail"));
   }
@@ -434,7 +464,7 @@
     $("acct").innerHTML = `<b>${esc(name)}</b><small>${esc(
       a.loggedIn ? a.user?.email || "" : "Masuk untuk Conversia Cloud dan pengaturan yang sama dengan web app.",
     )}</small>`;
-    $("acct-btn").textContent = a.loggedIn ? "Keluar" : "Masuk dengan Google";
+    $("acct-btn").textContent = a.loggedIn ? "Keluar" : "Masuk";
     $("acct-btn").className = a.loggedIn ? "btn ghost" : "btn";
     $("who").innerHTML = a.loggedIn ? `<b>${esc(name)}</b>Tersinkron dengan web app` : `<b>Belum masuk</b>Hanya perintah lokal dan otak AI pilihanmu`;
     if (S.llmProvider === "conversia") renderLlm();

@@ -147,11 +147,26 @@ async function supportsLoopback(backend) {
   }
 }
 
-/** Google sign-in; resolves with the JWT (or null when the user closes it). */
+// Newer backends have GET /auth/start: it opens the web login page, where the
+// person picks Google or email + password (docs/AUTH.md at the repo root).
+// Older ones only know /auth/google.
+async function startPath(backend) {
+  try {
+    const res = await fetch(`${backend}/auth/start`, { redirect: "manual", signal: AbortSignal.timeout(8000) });
+    return /\/login(\?|$)/.test(res.headers.get("location") || "") ? "/auth/start" : "/auth/google";
+  } catch {
+    return "/auth/google";
+  }
+}
+
+/** Sign-in (Google or email); resolves with the JWT (or null when the user closes it). */
 async function login() {
   if (pendingLogin) return pendingLogin.promise;
   const backend = settings.get().backendUrl;
-  const promise = (async () => ((await supportsLoopback(backend)) ? loginLoopback(backend) : loginInWindow(backend)))();
+  const promise = (async () => {
+    const path = await startPath(backend);
+    return (await supportsLoopback(backend)) ? loginLoopback(backend, path) : loginInWindow(backend, path);
+  })();
   pendingLogin = { promise };
   try {
     return await promise;
@@ -162,7 +177,7 @@ async function login() {
 
 // Web flow inside an app window: the backend redirects to
 // <frontend>/welcome#token=..., which we catch before the page loads.
-function loginInWindow(backend) {
+function loginInWindow(backend, path = "/auth/google") {
   const { BrowserWindow } = require("electron");
   return new Promise((resolve) => {
     const win = new BrowserWindow({
@@ -202,14 +217,14 @@ function loginInWindow(backend) {
       return { action: "deny" };
     });
     win.on("closed", () => finish(null));
-    win.loadURL(`${backend}/auth/google`);
+    win.loadURL(`${backend}${path}`);
   });
 }
 
 const timeoutMs = 5 * 60 * 1000;
 
 // Loopback flow (RFC 8252) in the system browser, for backends that support it.
-function loginLoopback(backend) {
+function loginLoopback(backend, path = "/auth/google") {
   const nonce = crypto.randomBytes(24).toString("base64url");
   return new Promise((resolve, reject) => {
     const server = http.createServer((req, res) => {
@@ -237,7 +252,7 @@ function loginLoopback(backend) {
     server.listen(0, "127.0.0.1", () => {
       const { port } = server.address();
       const params = new URLSearchParams({ desktop_port: String(port), desktop_nonce: nonce });
-      shell.openExternal(`${backend}/auth/google?${params.toString()}`);
+      shell.openExternal(`${backend}${path}?${params.toString()}`);
     });
   });
 }

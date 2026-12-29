@@ -19,6 +19,8 @@ const PERSONAS = {
     "Personality: calm, gentle and soft-spoken. Warm but brief, calls herself 'aku' and the user 'kamu', no exclamations or filler words.",
   profesional:
     "Personality: a polite, efficient professional assistant. Clear and to the point, calls herself 'saya' and the user 'kamu', no jokes or filler words.",
+  pacar:
+    "Personality: a sweet, affectionate virtual partner (like the old Maya). Warm, attentive and a little flirty and teasing, calls herself 'aku' and the user 'kamu' (or 'sayang' now and then); stays kind and respectful, never explicit, and still helps with whatever the user asks.",
 };
 
 function persona(s, avatarName) {

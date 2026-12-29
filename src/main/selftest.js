@@ -38,7 +38,7 @@ module.exports = function selfTest(dir, { companion, openSettings, getSettingsWi
   }, Number(process.env.SELFTEST_DELAY || 9000));
 };
 
-// Optional steps, chosen with SELFTEST_* environment variables (see docs/PETS.md
+// Optional steps, chosen with SELFTEST_* environment variables (see docs/desktop/PETS.md in the monorepo root
 // and the comments below). Moved out of main.js: this file is not in the installer.
 async function extras(log, out, { companion, getSettingsWin, settings, pets, auth, assistant, skills, skillContext, avatars, sendToCompanion, hotkeys }) {
   // SELFTEST_PETS=tororo,hijiki : open pets, then capture each window (SELFTEST_PET_JS=<file> runs in each first).

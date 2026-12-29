@@ -25,9 +25,10 @@ const OPTIONS = {
   sttProvider: ["conversia", "elevenlabs", "openai"],
   ttsProvider: ["conversia", "elevenlabs", "fishaudio", "openai", "windows"],
   llmProvider: ["conversia", "openai", "anthropic", "gemini", "openrouter", "ollama", "lmstudio", "custom"],
-  personality: ["ceria", "kalem", "profesional", "custom"],
+  personality: ["ceria", "kalem", "profesional", "pacar", "custom"],
   voiceStyle: ["cute", "natural"],
-  voiceName: ["nova", "shimmer", "coral"],
+  // Conversia Cloud voices (backend services/voiceCatalog.js); shown as Mentari, Embun, Senja, ...
+  voiceName: ["nova", "shimmer", "coral", "tirta", "langit", "bayu", "bara", "kirana", "aurora"],
   openaiVoice: ["nova", "shimmer", "coral", "alloy", "sage", "ballad"],
   historyDays: [0, 1, 7, 30],
   avatarIdle: ["always", "sleep", "hide"],
@@ -83,7 +84,7 @@ const BUILT_IN = {
   ttsProvider: "conversia",
   cloudVoice: true, // false = Windows voices (kept in step with ttsProvider; synced to the web)
   voiceStyle: "cute", // Conversia voice: "cute" (cewek lucu) | "natural"
-  voiceName: "nova", // Conversia voice: nova | shimmer | coral
+  voiceName: "nova", // Conversia Cloud voice id; "nova" is Mentari
   elevenVoiceId: "", // empty = first voice of the account
   elevenModel: "eleven_flash_v2_5",
   fishVoiceId: "", // Fish Audio reference_id; empty = default voice

@@ -291,7 +291,7 @@ import { createEffects } from "./effects.js";
     { label: "Nanti", ghost: true, onClick: () => {} },
   ];
   const loginActions = () => [
-    { label: "Masuk dengan Google", onClick: () => api.login() },
+    { label: "Masuk ke Conversia", onClick: () => api.login() },
     { label: "Nanti", ghost: true, onClick: () => {} },
   ];
 
@@ -462,7 +462,7 @@ import { createEffects } from "./effects.js";
     if (state.listenNeedsLogin && !state.auth.loggedIn) {
       showBubble("Perintah suara butuh akun Conversia. Masuk dulu ya, atau ketik perintahnya, misalnya \"kecilin suara\".", {
         actions: [
-          { label: "Masuk dengan Google", onClick: () => api.login() },
+          { label: "Masuk ke Conversia", onClick: () => api.login() },
           { label: "Ketik saja", ghost: true, onClick: () => openAsk() },
         ],
         sticky: true,
@@ -761,7 +761,7 @@ import { createEffects } from "./effects.js";
         {
           actions: [
             { label: "Pilih avatar", onClick: () => api.avatarMenu() },
-            ...(s.auth.loggedIn ? [] : [{ label: "Masuk dengan Google", ghost: true, onClick: () => api.login() }]),
+            ...(s.auth.loggedIn ? [] : [{ label: "Masuk ke Conversia", ghost: true, onClick: () => api.login() }]),
           ],
           sticky: true,
         },
