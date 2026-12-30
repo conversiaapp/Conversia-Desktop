@@ -62,9 +62,25 @@ async function stt(bytes, mime = "audio/webm", language) {
   return data?.text || "";
 }
 
+// The same line in the same voice plays the same audio: kept here for this
+// session (the server also keeps one mp3 per line and voice, services/ttsCache.js).
+const TTS_MEMO_MAX = 40;
+const ttsMemo = new Map();
+const ttsMemoKey = (text, style, voice) => JSON.stringify([voice || "", style || "", String(text).trim().replace(/\s+/g, " ")]);
+
 async function tts(text, style, voice) {
+  const key = ttsMemoKey(text, style, voice);
+  const hit = ttsMemo.get(key);
+  if (hit) {
+    ttsMemo.delete(key);
+    ttsMemo.set(key, hit); // most recently used last
+    return hit;
+  }
   const res = await call("/api/desktop/tts", { json: { text, style, voice }, raw: true, timeout: 30000 });
-  return Buffer.from(await res.arrayBuffer());
+  const buf = Buffer.from(await res.arrayBuffer());
+  ttsMemo.set(key, buf);
+  while (ttsMemo.size > TTS_MEMO_MAX) ttsMemo.delete(ttsMemo.keys().next().value);
+  return buf;
 }
 
 // Plan, quota left and this month's daily usage (shown in Pengaturan > Akun).

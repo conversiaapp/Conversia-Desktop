@@ -23,7 +23,15 @@ module.exports = function setupIpc(ctx) {
 
   ipcMain.handle("assistant:ask", async (e, text) => {
     if (!fromCompanion(e)) return null;
-    return assistant.ask(text, ctx.skillContext());
+    const out = await assistant.ask(text, ctx.skillContext());
+    ctx.proactive?.userTalked();
+    return out;
+  });
+
+  // The AI line the avatar opens with (proactive opener), or null for the fixed greeting.
+  ipcMain.handle("companion:opener", async (e) => {
+    if (!fromCompanion(e)) return null;
+    return ctx.proactive ? ctx.proactive.opener() : null;
   });
 
   ipcMain.handle("voice:stt", async (e, bytes, mime) => {
@@ -56,6 +64,8 @@ module.exports = function setupIpc(ctx) {
       hotkey: ctx.hotkeys().talk,
       showHotkey: ctx.hotkeys().show,
       firstRun: !s.firstRunDone,
+      // Open with an AI line for the chosen activity (web Talk page behaviour).
+      aiGreeting: !!(s.proactive && s.greetOnOpen && (auth.getState().loggedIn || s.llmProvider !== "conversia")),
     };
   });
 
@@ -173,6 +183,7 @@ module.exports = function setupIpc(ctx) {
       "elevenVoiceId", "elevenModel", "fishVoiceId", "fishModel", "speechRate", "voiceVolume",
       "llmProvider", "llmModels", "llmBaseUrls", "llmFallback",
       "personality", "customPersona", "assistantName", "userNickname",
+      "talkMode", "practiceLanguage", "proactive", "chattiness", "greetOnOpen",
       "agentEnabled", "agentMaxSteps", "confirmRisky", "capabilities", "historyDays",
     ];
     const clean = Object.fromEntries(Object.entries(patch).filter(([k]) => allowedKeys.includes(k)));
@@ -191,7 +202,8 @@ module.exports = function setupIpc(ctx) {
     ctx.sendToCompanion("companion:settings", ctx.companionVoice(next));
     ctx.refreshTray();
     const sharedChanged = sync.SHARED.filter((k) => k in clean && next[k] !== before[k]);
-    if (sharedChanged.length) sync.push(sync.pickShared(next));
+    // Only what changed: keys this PC never touched keep the account's values.
+    if (sharedChanged.length) sync.push(Object.fromEntries(sharedChanged.map((k) => [k, next[k]])));
     return {
       settings: next,
       hotkeyOk: !next.hotkey || ctx.hotkeys().talk === next.hotkey,

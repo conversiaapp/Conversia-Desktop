@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld("conversia", {
   stt: (bytes, mime) => ipcRenderer.invoke("voice:stt", bytes, mime),
   tts: (text) => ipcRenderer.invoke("voice:tts", text),
   state: () => ipcRenderer.invoke("companion:state"),
+  opener: () => ipcRenderer.invoke("companion:opener"),
   cursor: () => ipcRenderer.invoke("companion:cursor"),
   firstRunDone: () => ipcRenderer.send("companion:first-run-done"),
   ignoreMouse: (ignore) => ipcRenderer.send("companion:ignore-mouse", ignore),

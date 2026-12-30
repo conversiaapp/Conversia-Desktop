@@ -298,6 +298,40 @@
           <label class="field" id="persona-custom"><span>Tulis kepribadiannya sendiri</span>
             <textarea data-k="customPersona" maxlength="600" placeholder="Contoh: Asisten yang santai dan suka bercanda, memanggil dirinya 'gue' dan aku 'lu', tapi tetap sopan."></textarea>
           </label>
+          <h2>Mau ngapain bareng</h2>
+          <p class="hint">Sama dengan pilihan di halaman Talk di web: ganti di salah satu, yang lain ikut berubah.</p>
+          <div class="group">
+            <label class="row"><span>Aktivitas<small>Avatar menyesuaikan obrolannya. Di mode Ajari aku, avatar bisa membuka kursus Edufun kamu atau membuatkan yang baru.</small></span>
+              <select data-k="talkMode">
+                <option value="chat">Ngobrol santai</option>
+                <option value="language">Belajar bahasa</option>
+                <option value="joke">Bercanda</option>
+                <option value="story">Waktu cerita</option>
+                <option value="teach">Ajari aku</option>
+                <option value="homework">Bantu PR</option>
+                <option value="assistant">Asisten</option>
+              </select></label>
+            <label class="row"><span>Bahasa yang dilatih<small>Untuk aktivitas Belajar bahasa. Avatar juga mendengarkan dalam bahasa ini.</small></span>
+              <select data-k="practiceLanguage">
+                <option value="en">English</option>
+                <option value="zh">中文</option>
+                <option value="ja">日本語</option>
+                <option value="ko">한국어</option>
+                <option value="id">Bahasa Indonesia</option>
+                <option value="ar">العربية</option>
+              </select></label>
+          </div>
+          <h2>Mengajak bicara duluan</h2>
+          <div class="group">
+            <label class="row"><span>Avatar boleh mulai bicara<small>Setelah obrolan sepi sebentar, avatar menyapa atau melanjutkan aktivitas. Paling banyak 2 kali berturut-turut, dan tidak saat kamu jauh dari laptop.</small></span><input data-k="proactive" type="checkbox" /></label>
+            <label class="row"><span>Seberapa sering<small>Pendiam: tidak pernah mulai duluan.</small></span>
+              <select data-k="chattiness">
+                <option value="quiet">Pendiam</option>
+                <option value="normal">Biasa</option>
+                <option value="chatty">Cerewet</option>
+              </select></label>
+            <label class="row"><span>Sapa saat aplikasi dibuka<small>Avatar membuka aktivitas yang dipilih dengan kalimatnya sendiri.</small></span><input data-k="greetOnOpen" type="checkbox" /></label>
+          </div>
         </section>
 
         <!-- ============================================================= Agent -->

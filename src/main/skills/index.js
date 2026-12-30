@@ -18,6 +18,7 @@ const files = require("./files");
 const settings = require("../settings");
 const reminders = require("../reminders");
 const { allowed } = require("../brain/tools");
+const { makeEdufunCourse } = require("./edufun");
 
 const IS_WIN = process.platform === "win32";
 
@@ -702,6 +703,16 @@ const SKILLS = {
   create_note: createNote,
   pet,
   system_power: systemPower,
+  edufun_course: makeEdufunCourse({
+    edufun: require("../edufun"),
+    openExternal: (url) => shell.openExternal(url),
+    loggedIn: () => require("../auth").getState().loggedIn,
+    tutorName: () => {
+      const s = settings.get();
+      return s.assistantName || require("../avatars").byId(s.avatarId)?.name || "Conversia";
+    },
+    language: () => settings.get().language,
+  }),
   ...Object.fromEntries(Object.entries(files).filter(([k]) => !k.startsWith("_"))),
 };
 

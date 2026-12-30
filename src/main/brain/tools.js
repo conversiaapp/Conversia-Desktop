@@ -189,6 +189,22 @@ const PC_TOOLS = [
   ),
 ];
 
+// ---- Edufun (only when signed in): Talk and Edufun are one. Same tool as
+// EDUFUN_COURSE_TOOL in the backend's DesktopAssistantController.js.
+const EDUFUN_TOOLS = [
+  fn(
+    "edufun_course",
+    "Open one of the user's Edufun courses (see 'Edufun courses' in your notes) in the classroom, or create a new course when the user asks to learn a subject properly / asks for a course. For create, put what they want to learn in goal.",
+    {
+      action: { type: "string", enum: ["open", "create"] },
+      course_id: { type: "integer", description: "For open: the course number from your notes" },
+      goal: { type: "string", description: "For create: what the user wants to learn, in their words" },
+      level: { type: "string", enum: ["beginner", "intermediate", "advanced"] },
+      language: { type: "string", enum: ["id", "en", "zh"], description: "Language of the course; the user's language" },
+    },
+    ["action"],
+  ),
+];
 
 // ---- local folders (only when the user allowed at least one folder)
 const FILE_TOOLS = [
@@ -256,14 +272,15 @@ const CAPABILITY = {
   read_file: "files",
   write_file: "files",
   open_file: "files",
+  edufun_course: "web",
 };
 
 /** Tools for the current settings: switched-off capabilities and folder tools without folders are left out. */
-function toolsFor(s) {
-  const all = [...PC_TOOLS, ...(s.folders?.length ? FILE_TOOLS : [])];
+function toolsFor(s, { edufun = false } = {}) {
+  const all = [...PC_TOOLS, ...(s.folders?.length ? FILE_TOOLS : []), ...(edufun ? EDUFUN_TOOLS : [])];
   return all.filter((t) => s.capabilities?.[CAPABILITY[t.function.name]] !== false);
 }
 
 const allowed = (s, name) => s.capabilities?.[CAPABILITY[name]] !== false;
 
-module.exports = { PC_TOOLS, FILE_TOOLS, CAPABILITY, toolsFor, allowed };
+module.exports = { PC_TOOLS, FILE_TOOLS, EDUFUN_TOOLS, CAPABILITY, toolsFor, allowed };

@@ -3,6 +3,7 @@
 // sent as `persona` + `notes` to the Conversia server, which adds them to its
 // own prompt.
 const path = require("path");
+const modes = require("./modes");
 
 const LANGUAGES = {
   id: "Indonesian (casual, polite)",
@@ -33,8 +34,13 @@ function persona(s, avatarName) {
 }
 
 /** Extra facts for the brain: allowed folders, switched-off capabilities, agent mode. */
-function notes(s) {
+/** extra.courseNotes: the user's Edufun courses (edufun.notesFor), when signed in. */
+function notes(s, extra = {}) {
   const lines = [];
+  // The activity picked on the web Talk page (shared setting talkMode).
+  const mode = modes.modeNotes(s);
+  if (mode) lines.push(mode);
+  if (extra.courseNotes) lines.push(extra.courseNotes);
   if (s.folders.length) {
     lines.push(
       "Allowed folders (use their names in the folder argument): " +
@@ -56,7 +62,7 @@ function notes(s) {
   return lines.join("\n");
 }
 
-function systemPrompt(s, ctx, avatarName) {
+function systemPrompt(s, ctx, avatarName, extra = {}) {
   return [
     "You are a friendly AI avatar who lives on the user's computer as a desktop companion (Conversia Assistant).",
     persona(s, avatarName),
@@ -70,7 +76,7 @@ function systemPrompt(s, ctx, avatarName) {
     "- 'kecilin/pelanin suara' means change_volume down; 'gedein/kerasin' means up. 'dikit' means step 5, 'banget' means step 25.",
     "- To play a song or video use play_youtube; use web_search with site youtube only to browse results.",
     "- For questions about battery, memory, volume, etc. call get_system_status; you will get the result back to answer.",
-    notes(s),
+    notes(s, extra),
     ctx.now ? `Local time on the PC: ${ctx.now}.` : "",
     ctx.timezone ? `Timezone: ${ctx.timezone}.` : "",
     ctx.platform ? `Operating system: ${ctx.platform}.` : "",

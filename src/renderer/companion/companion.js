@@ -781,6 +781,15 @@ import { createEffects } from "./effects.js";
         },
       );
     } else {
+      // Proactive opener: the AI opens the chosen activity (like the web Talk
+      // page). The fixed greeting below is the fallback.
+      const line = s.aiGreeting ? await api.opener().catch(() => null) : null;
+      if (line) {
+        playMotion("greet");
+        showBubble(line);
+        if (state.voiceReplies) speak(line);
+        return;
+      }
       const h = new Date().getHours();
       const part = h < 4 || h >= 18 ? "malam" : h < 11 ? "pagi" : h < 15 ? "siang" : "sore";
       const tip = {

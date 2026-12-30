@@ -11,6 +11,7 @@ const settings = require("../settings");
 const secrets = require("../secrets");
 const api = require("../api");
 const auth = require("../auth");
+const { listenLanguage } = require("../brain/modes");
 
 const TTS_LABELS = {
   conversia: "Conversia Cloud",
@@ -154,7 +155,9 @@ const extFor = (mime) => (mime.includes("ogg") ? "ogg" : mime.includes("wav") ? 
 
 async function transcribeWith(provider, bytes, mime = "audio/webm") {
   const s = settings.get();
-  if (provider === "conversia") return api.stt(bytes, mime, s.language);
+  // Practising a language on the Talk page: listen for that language.
+  const lang = listenLanguage(s);
+  if (provider === "conversia") return api.stt(bytes, mime, lang);
   const form = new FormData();
   form.append("file", new Blob([bytes], { type: mime }), `speech.${extFor(mime)}`);
   if (provider === "elevenlabs") {
@@ -164,8 +167,8 @@ async function transcribeWith(provider, bytes, mime = "audio/webm") {
   }
   if (provider === "openai") {
     form.append("model", "gpt-4o-mini-transcribe");
-    form.append("language", s.language);
-    if (s.language === "id") form.append("prompt", "Perintah suara untuk asisten desktop Conversia. Istilah: volume, suara, buka, YouTube, Spotify, putar.");
+    form.append("language", lang);
+    if (lang === "id") form.append("prompt", "Perintah suara untuk asisten desktop Conversia. Istilah: volume, suara, buka, YouTube, Spotify, putar.");
     const data = await post("https://api.openai.com/v1/audio/transcriptions", { headers: { Authorization: `Bearer ${key("openai")}` }, form });
     return String(data?.text || "").trim();
   }

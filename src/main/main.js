@@ -43,6 +43,7 @@ const api = require("./api"); // eslint-disable-line no-unused-vars
 const secrets = require("./secrets"); // eslint-disable-line no-unused-vars
 const llm = require("./providers/llm"); // eslint-disable-line no-unused-vars
 const sync = require("./sync");
+const { createProactive } = require("./proactive");
 const voice = require("./providers/voice");
 
 const ROOT = path.join(__dirname, "..", "..");
@@ -580,8 +581,18 @@ function skillContext() {
   };
 }
 
+// The character talks on its own like on the web Talk page (proactive.js).
+const proactive = createProactive({
+  settings,
+  speakFirst: (cue) => assistant.speakFirst(cue),
+  say: (text) => sendToCompanion("companion:say", { text, speak: true }),
+  canSpeak: () => !!companion && !companion.isDestroyed() && companion.isVisible(),
+  idleSeconds: () => powerMonitor.getSystemIdleTime(),
+});
+
 function setupIpc() {
   require("./ipc")({
+    proactive,
     companion: () => companion,
     settingsWin: () => settingsWin,
     hotkeys: () => ({ talk: registeredHotkey, show: registeredShowHotkey }),

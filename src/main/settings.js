@@ -33,6 +33,11 @@ const OPTIONS = {
   historyDays: [0, 1, 7, 30],
   avatarIdle: ["always", "sleep", "hide"],
   breakEveryMin: [0, 30, 45, 60, 90, 120],
+  // Shared with the web Talk page (backend AssistantSettingsController SHARED_KEYS)
+  talkMode: ["chat", "language", "joke", "story", "teach", "homework", "assistant"],
+  practiceLanguage: ["en", "zh", "ja", "ko", "id", "ar"],
+  chattiness: ["quiet", "normal", "chatty"],
+  world: ["home", "loft", "garden", "library", "beach"],
 };
 
 const DEFAULT_MODELS = {
@@ -102,6 +107,13 @@ const BUILT_IN = {
   customPersona: "",
   assistantName: "", // empty = the avatar's name
   userNickname: "", // what the avatar calls the user; empty = account name
+  // ---- the web Talk page's behaviour (shared, synced with the account)
+  talkMode: "chat", // what we do together: chat, language, joke, story, teach, homework, assistant
+  practiceLanguage: "en", // language practised in the language mode
+  proactive: true, // the avatar may start talking after a quiet while
+  chattiness: "normal", // how often it does: quiet (never), normal, chatty
+  greetOnOpen: true, // the avatar opens the chosen activity when the app starts
+  world: "home", // the place the character lives in on the web (kept for sync)
   // ---- agent
   agentEnabled: true, // multi-step tasks
   agentMaxSteps: 6,
@@ -173,7 +185,7 @@ function validate(next, cur) {
       .map(([k, v]) => [k, Math.max(0, Math.min(1e7, Math.round(v)))]),
   );
   next.language = ["id", "en", "zh", "ja", "ko"].includes(next.language) ? next.language : "id";
-  for (const key of ["sttProvider", "ttsProvider", "llmProvider", "personality", "voiceStyle", "voiceName", "openaiVoice"]) {
+  for (const key of ["sttProvider", "ttsProvider", "llmProvider", "personality", "voiceStyle", "voiceName", "openaiVoice", "talkMode", "practiceLanguage", "chattiness", "world"]) {
     next[key] = oneOf(key, next[key], BUILT_IN[key]);
   }
   next.historyDays = oneOf("historyDays", Number(next.historyDays), BUILT_IN.historyDays);
@@ -184,6 +196,8 @@ function validate(next, cur) {
   next.hotkey = text(next.hotkey, 60).trim();
   next.showHotkey = text(next.showHotkey, 60).trim();
   next.cloudVoice = next.ttsProvider !== "windows";
+  next.proactive = next.proactive !== false;
+  next.greetOnOpen = next.greetOnOpen !== false;
   next.speechRate = num(next.speechRate, 0.8, 1.3, 1);
   next.voiceVolume = num(next.voiceVolume, 0.2, 1, 0.9);
   next.agentMaxSteps = Math.round(num(next.agentMaxSteps, 1, 12, 6));

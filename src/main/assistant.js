@@ -19,8 +19,9 @@ const auth = require("./auth");
 const settings = require("./settings");
 const avatars = require("./avatars");
 const llm = require("./providers/llm");
-const { toolsFor } = require("./brain/tools");
+const { toolsFor, allowed } = require("./brain/tools");
 const prompt = require("./brain/prompt");
+const edufun = require("./edufun");
 
 const MAX_HISTORY = 16;
 const DAY = 24 * 3600 * 1000;
@@ -63,7 +64,8 @@ function remember(role, content) {
   saveHistory();
 }
 
-const plainHistory = () => loadHistory().map(({ role, content }) => ({ role, content }));
+// cue: a hidden instruction for one step (speakFirst); it is never kept in the history.
+const plainHistory = (cue) => [...loadHistory().map(({ role, content }) => ({ role, content })), ...(cue ? [{ role: "user", content: cue }] : [])];
 
 // ---------------------------------------------------------------- context --
 function context() {
@@ -128,11 +130,11 @@ const DATA_TOOLS = new Set(["get_system_status", "list_folder", "find_files", "r
 // Each brain answers one step: given the turn's tool rounds so far, it returns
 // { content, toolCalls, agent } where agent says it can keep going after results.
 
-function directBrain(provider, s) {
-  const system = prompt.systemPrompt(s, context(), avatarName(s));
-  const tools = toolsFor(s);
+function directBrain(provider, s, extra = {}) {
+  const system = prompt.systemPrompt(s, context(), avatarName(s), extra);
+  const tools = toolsFor(s, { edufun: !!extra.loggedIn });
   return async (rounds) => {
-    const messages = plainHistory();
+    const messages = plainHistory(extra.cue);
     for (const r of rounds) {
       messages.push({
         role: "assistant",
@@ -146,13 +148,13 @@ function directBrain(provider, s) {
   };
 }
 
-function conversiaBrain(s) {
-  const ctx = { ...context(), language: s.language, persona: prompt.persona(s, avatarName(s)), notes: prompt.notes(s) };
-  const tools = toolsFor(s);
+function conversiaBrain(s, extra = {}) {
+  const ctx = { ...context(), language: s.language, persona: prompt.persona(s, avatarName(s)), notes: prompt.notes(s, extra) };
+  const tools = toolsFor(s, { edufun: true });
   return async (rounds) => {
     const out = await api.call("/api/desktop/assistant", {
       json: {
-        messages: plainHistory(),
+        messages: plainHistory(extra.cue),
         context: ctx,
         tools,
         agent: s.agentEnabled,
@@ -228,10 +230,10 @@ async function think(brain, s, ctx) {
   }
 }
 
-async function askConversia(s, ctx) {
+async function askConversia(s, ctx, extra) {
   if (!auth.getState().loggedIn) return { reply: NOT_LOGGED_IN, actions: [], needsLogin: true, failed: true };
   try {
-    return await think(conversiaBrain(s), s, ctx);
+    return await think(conversiaBrain(s, extra), s, ctx);
   } catch (e) {
     if (e.status === 401) return { reply: NOT_LOGGED_IN, actions: [], needsLogin: true, failed: true };
     if (e.status === 404) return { reply: OLD_SERVER, actions: [], failed: true };
@@ -267,16 +269,19 @@ async function ask(text, ctx = {}) {
     return { reply, actions: results.map((r) => ({ name: r.name, ok: r.result.ok })) };
   }
 
-  // 2. The chosen brain.
+  // 2. The chosen brain. Signed in, it also knows the user's Edufun courses
+  // (Talk and Edufun are one: it can open one or make a new one).
+  const loggedIn = auth.getState().loggedIn;
+  const extra = { loggedIn, courseNotes: loggedIn && allowed(s, "edufun_course") ? edufun.notesFor(await edufun.list()) : "" };
   let out;
-  if (s.llmProvider === "conversia") out = await askConversia(s, ctx);
+  if (s.llmProvider === "conversia") out = await askConversia(s, ctx, extra);
   else {
     try {
       out = await think(directBrain(s.llmProvider, s), s, ctx);
     } catch (e) {
       console.warn(`llm ${s.llmProvider} failed:`, e.code, e.message);
       if (s.llmFallback && auth.getState().loggedIn) {
-        out = await askConversia(s, ctx);
+        out = await askConversia(s, ctx, extra);
       } else out = { reply: providerError(s.llmProvider, e), actions: [], failed: true };
     }
   }
@@ -287,6 +292,36 @@ async function ask(text, ctx = {}) {
   } else remember("assistant", out.reply);
   const { failed: _f, ...result } = out;
   return result;
+}
+
+/**
+ * The character speaks first (proactive talk, like the web Talk page): the
+ * brain gets a hidden instruction, answers in one short line, and only that
+ * line is kept in the history. No tools run. Returns the line, or null when
+ * no brain can answer (signed out without an own AI, offline, quota).
+ */
+async function speakFirst(instruction) {
+  const s = settings.get();
+  const loggedIn = auth.getState().loggedIn;
+  const cue = `[Not from the user, they do not see this: ${instruction} Speak as yourself in one or two short sentences, in the user's language. Do not call tools.]`;
+  const extra = { loggedIn, cue };
+  let step = null;
+  try {
+    if (s.llmProvider !== "conversia") step = await directBrain(s.llmProvider, s, extra)([]);
+  } catch {
+    step = null;
+  }
+  if (!step && loggedIn && (s.llmProvider === "conversia" || s.llmFallback)) {
+    try {
+      step = await conversiaBrain(s, extra)([]);
+    } catch {
+      step = null;
+    }
+  }
+  const line = String(step?.content || "").trim();
+  if (!line) return null;
+  remember("assistant", line);
+  return line;
 }
 
 function reset() {
@@ -302,4 +337,4 @@ function applyHistorySetting() {
   saveHistory();
 }
 
-module.exports = { ask, reset, applyHistorySetting };
+module.exports = { ask, speakFirst, reset, applyHistorySetting };
