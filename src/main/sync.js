@@ -19,6 +19,8 @@ const SHARED = [
   "aboutMe", "memories", "knowledge", "avoidTopics", "routines", "skills",
   // The day each routine last ran on any device, so web and desktop do not both say it
   "routinesFired",
+  // Light flirting on/off (Avatar Studio, 2026-12-30)
+  "flirty",
 ];
 const POLL_MS = 2 * 60 * 1000;
 // Keys added in a later version: the first pull after the update takes the
@@ -28,8 +30,9 @@ const ADDED = {
   2: ["talkMode", "practiceLanguage", "proactive", "chattiness", "greetOnOpen", "world"],
   3: ["aboutMe", "memories", "knowledge", "avoidTopics", "routines", "skills"],
   4: ["routinesFired"],
+  5: ["flirty"],
 };
-const KEYS_VERSION = 4;
+const KEYS_VERSION = 5;
 // Edited only on the web (Avatar Studio): pulled, never sent from here, so an
 // old copy on this PC can never overwrite what the user changed on the web.
 const READ_ONLY = new Set(ADDED[3]);

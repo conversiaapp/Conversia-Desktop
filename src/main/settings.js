@@ -112,6 +112,7 @@ const BUILT_IN = {
   talkMode: "chat", // what we do together: chat, language, joke, story, teach, homework, assistant
   practiceLanguage: "en", // language practised in the language mode
   proactive: true, // the avatar may start talking after a quiet while
+  flirty: true, // light, wholesome flirting now and then (not with the professional personality)
   chattiness: "normal", // how often it does: quiet (never), normal, chatty
   greetOnOpen: true, // the avatar opens the chosen activity when the app starts
   world: "home", // the place the character lives in on the web (kept for sync; the desktop avatar has no background)
@@ -206,6 +207,7 @@ function validate(next, cur) {
   next.showHotkey = text(next.showHotkey, 60).trim();
   next.cloudVoice = next.ttsProvider !== "windows";
   next.proactive = next.proactive !== false;
+  next.flirty = next.flirty !== false;
   studio.clean(next);
   next.routinesFired = Object.fromEntries(
     Object.entries(next.routinesFired && typeof next.routinesFired === "object" ? next.routinesFired : {})

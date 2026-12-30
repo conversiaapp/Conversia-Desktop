@@ -254,7 +254,19 @@ test("after the update the account's Talk choices win over the desktop defaults"
   }
   await sync.pull();
   assert.deepEqual(applied, [{ talkMode: "joke", proactive: false }], "only the new keys; the account is older for the rest");
-  assert.equal(store.sharedKeysVersion, 4);
+  assert.equal(store.sharedKeysVersion, 5);
   assert.equal(store.language, "id");
   assert.ok(!apiCalls.some((c) => c.o.method === "PUT"), "nothing pushed over the account");
+});
+
+test("persona: natural answers and light flirting, not for the professional personality", () => {
+  const base = { personality: "ceria", customPersona: "", assistantName: "", userNickname: "" };
+  const p = prompt.persona(base, "Luna");
+  assert.match(p, /playfully decline/);
+  assert.match(p, /Requests for real help .* you always do/);
+  assert.match(p, /lightly flirty/);
+  assert.match(p, /never sexual or explicit/);
+  assert.doesNotMatch(prompt.persona({ ...base, flirty: false }, "Luna"), /flirty/);
+  const pro = prompt.persona({ ...base, personality: "profesional" }, "Luna");
+  assert.doesNotMatch(pro, /flirty|playfully decline/);
 });

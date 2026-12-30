@@ -25,11 +25,23 @@ const PERSONAS = {
     "Personality: a sweet, affectionate virtual partner (like the old Maya). Warm, attentive and a little flirty and teasing, calls herself 'aku' and the user 'kamu' (or 'sayang' now and then); stays kind and respectful, never explicit, and still helps with whatever the user asks.",
 };
 
+const NATURAL =
+  "Be natural, like a real person with your own mood: for casual suggestions and invitations in small talk (doing something together, going somewhere, playing, small favours) you may agree, agree for later, bargain or playfully decline. Requests for real help (questions, tasks, courses, reminders, anything the user needs) you always do.";
+const FLIRTY =
+  "You may be lightly flirty now and then: sweet compliments, playful teasing, a shy or flustered reaction when the user flirts. Keep it wholesome and kind, never sexual or explicit, and tone it down if the user does not play along.";
+
 function persona(s, avatarName) {
   const name = s.assistantName || avatarName || "Conversia";
   const lines = [`Your name is ${name}.`];
   lines.push(s.personality === "custom" && s.customPersona.trim() ? `Personality: ${s.customPersona.trim()}` : PERSONAS[s.personality] || PERSONAS.ceria);
   if (s.userNickname) lines.push(`Call the user "${s.userNickname}".`);
+  // Same as the web (lib/assistant/api.ts personaFor): a person with a mood of
+  // her own for small things, light flirting unless turned off; neither for
+  // the professional personality.
+  if (s.personality !== "profesional") {
+    lines.push(NATURAL);
+    if (s.flirty !== false) lines.push(FLIRTY);
+  }
 
   return lines.join(" ");
 }
