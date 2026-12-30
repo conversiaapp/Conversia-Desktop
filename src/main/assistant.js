@@ -22,6 +22,7 @@ const llm = require("./providers/llm");
 const { toolsFor, allowed } = require("./brain/tools");
 const prompt = require("./brain/prompt");
 const edufun = require("./edufun");
+const studio = require("./studio");
 
 const MAX_HISTORY = 16;
 const DAY = 24 * 3600 * 1000;
@@ -132,7 +133,7 @@ const DATA_TOOLS = new Set(["get_system_status", "list_folder", "find_files", "r
 
 function directBrain(provider, s, extra = {}) {
   const system = prompt.systemPrompt(s, context(), avatarName(s), extra);
-  const tools = toolsFor(s, { edufun: !!extra.loggedIn });
+  const tools = toolsFor(s, { edufun: !!extra.loggedIn && !studio.skillOff(s, "edufun") });
   return async (rounds) => {
     const messages = plainHistory(extra.cue);
     for (const r of rounds) {
@@ -150,7 +151,7 @@ function directBrain(provider, s, extra = {}) {
 
 function conversiaBrain(s, extra = {}) {
   const ctx = { ...context(), language: s.language, persona: prompt.persona(s, avatarName(s)), notes: prompt.notes(s, extra) };
-  const tools = toolsFor(s, { edufun: true });
+  const tools = toolsFor(s, { edufun: !studio.skillOff(s, "edufun") });
   return async (rounds) => {
     const out = await api.call("/api/desktop/assistant", {
       json: {
@@ -272,7 +273,7 @@ async function ask(text, ctx = {}) {
   // 2. The chosen brain. Signed in, it also knows the user's Edufun courses
   // (Talk and Edufun are one: it can open one or make a new one).
   const loggedIn = auth.getState().loggedIn;
-  const extra = { loggedIn, courseNotes: loggedIn && allowed(s, "edufun_course") ? edufun.notesFor(await edufun.list()) : "" };
+  const extra = { loggedIn, courseNotes: loggedIn && allowed(s, "edufun_course") && !studio.skillOff(s, "edufun") ? edufun.notesFor(await edufun.list()) : "" };
   let out;
   if (s.llmProvider === "conversia") out = await askConversia(s, ctx, extra);
   else {

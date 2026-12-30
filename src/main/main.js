@@ -39,11 +39,12 @@ const avatars = require("./avatars");
 const pets = require("./pets");
 const fullscreen = require("./fullscreen");
 // Used by ipc.js; still loaded here so the start-up order stays as it was.
-const api = require("./api"); // eslint-disable-line no-unused-vars
+const api = require("./api");
 const secrets = require("./secrets"); // eslint-disable-line no-unused-vars
 const llm = require("./providers/llm"); // eslint-disable-line no-unused-vars
 const sync = require("./sync");
 const { createProactive } = require("./proactive");
+const studio = require("./studio");
 const voice = require("./providers/voice");
 
 const ROOT = path.join(__dirname, "..", "..");
@@ -361,6 +362,12 @@ function openSettings(tab) {
       sandbox: true,
     },
   });
+  // Links in the settings window (Ketentuan, Privasi) open in the browser; only conversia.digital pages.
+  settingsWin.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https:\/\/(www\.)?conversia\.digital\//.test(url)) shell.openExternal(url);
+    return { action: "deny" };
+  });
+  settingsWin.webContents.on("will-navigate", (e) => e.preventDefault());
   settingsWin.loadURL(appUrl("src/renderer/settings/index.html"));
   if (tab) settingsWin.webContents.once("did-finish-load", () => settingsWin?.webContents.send("settings:tab", tab));
   sync.pull(); // pick up changes made on the web
@@ -590,6 +597,18 @@ const proactive = createProactive({
   idleSeconds: () => powerMonitor.getSystemIdleTime(),
 });
 
+// Avatar Studio routines (greet, remind, check-in, motivate, lesson) run here too.
+const routines = studio.createRoutines({
+  settings,
+  say: (text) => notify(text),
+  speakFirst: (cue) => assistant.speakFirst(cue),
+  userName: () => String(auth.getState().user?.name || "").split(/[ @_]/)[0],
+  // Shared with the web Talk page so a routine is said on one device only.
+  remoteFired: async () =>
+    auth.getState().loggedIn ? (await api.call("/api/assistant/settings", { method: "GET", timeout: 8000 }))?.settings?.routinesFired || {} : {},
+  publish: (fired) => sync.push({ routinesFired: fired }),
+});
+
 function setupIpc() {
   require("./ipc")({
     proactive,
@@ -641,7 +660,12 @@ app.whenReady().then(() => {
   skills.warmUp();
   sync.start(applyRemoteSettings);
   // Reminders start after the avatar's greeting, so a missed one is not hidden by it.
-  companion.webContents.once("did-finish-load", () => setTimeout(() => reminders.start(deliverReminder), 6000));
+  companion.webContents.once("did-finish-load", () =>
+    setTimeout(() => {
+      reminders.start(deliverReminder);
+      routines.start();
+    }, 6000),
+  );
   watchBreaks();
 
   if (app.isPackaged) {
@@ -683,4 +707,5 @@ app.on("will-quit", () => {
   globalShortcut.unregisterAll();
   fullscreen.stop();
   skills.dispose();
+  routines.stop();
 });

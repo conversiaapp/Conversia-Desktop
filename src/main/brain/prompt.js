@@ -4,6 +4,7 @@
 // own prompt.
 const path = require("path");
 const modes = require("./modes");
+const studio = require("../studio");
 
 const LANGUAGES = {
   id: "Indonesian (casual, polite)",
@@ -41,6 +42,9 @@ function notes(s, extra = {}) {
   const mode = modes.modeNotes(s);
   if (mode) lines.push(mode);
   if (extra.courseNotes) lines.push(extra.courseNotes);
+  // What the user taught the character in the web Avatar Studio.
+  const taught = studio.notes(s);
+  if (taught) lines.push(taught);
   if (s.folders.length) {
     lines.push(
       "Allowed folders (use their names in the folder argument): " +

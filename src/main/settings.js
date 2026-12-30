@@ -5,6 +5,7 @@
 // fill them in and older values are migrated, never lost.
 // API keys are NOT stored here: see secrets.js.
 const fs = require("fs");
+const studio = require("./studio");
 const path = require("path");
 const { app } = require("electron");
 
@@ -113,7 +114,15 @@ const BUILT_IN = {
   proactive: true, // the avatar may start talking after a quiet while
   chattiness: "normal", // how often it does: quiet (never), normal, chatty
   greetOnOpen: true, // the avatar opens the chosen activity when the app starts
-  world: "home", // the place the character lives in on the web (kept for sync)
+  world: "home", // the place the character lives in on the web (kept for sync; the desktop avatar has no background)
+  // ---- the web Avatar Studio (shared, read-only here: edited on the web, see studio.js)
+  aboutMe: "",
+  memories: [],
+  knowledge: "",
+  avoidTopics: "",
+  routines: [],
+  skills: {},
+  routinesFired: {}, // device-only: { routineId: "YYYY-MM-DD" } so a routine fires once a day here
   // ---- agent
   agentEnabled: true, // multi-step tasks
   agentMaxSteps: 6,
@@ -197,6 +206,12 @@ function validate(next, cur) {
   next.showHotkey = text(next.showHotkey, 60).trim();
   next.cloudVoice = next.ttsProvider !== "windows";
   next.proactive = next.proactive !== false;
+  studio.clean(next);
+  next.routinesFired = Object.fromEntries(
+    Object.entries(next.routinesFired && typeof next.routinesFired === "object" ? next.routinesFired : {})
+      .filter(([k, v]) => /^[a-z0-9]{1,16}$/.test(k) && /^\d{4}-\d{2}-\d{2}$/.test(v))
+      .slice(0, 40),
+  );
   next.greetOnOpen = next.greetOnOpen !== false;
   next.speechRate = num(next.speechRate, 0.8, 1.3, 1);
   next.voiceVolume = num(next.voiceVolume, 0.2, 1, 0.9);

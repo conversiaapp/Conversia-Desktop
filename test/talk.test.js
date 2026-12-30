@@ -254,7 +254,7 @@ test("after the update the account's Talk choices win over the desktop defaults"
   }
   await sync.pull();
   assert.deepEqual(applied, [{ talkMode: "joke", proactive: false }], "only the new keys; the account is older for the rest");
-  assert.equal(store.sharedKeysVersion, 2);
+  assert.equal(store.sharedKeysVersion, 4);
   assert.equal(store.language, "id");
   assert.ok(!apiCalls.some((c) => c.o.method === "PUT"), "nothing pushed over the account");
 });

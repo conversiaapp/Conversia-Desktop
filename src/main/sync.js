@@ -15,13 +15,26 @@ const SHARED = [
   "avatarId", "language", "voiceReplies", "cloudVoice", "voiceStyle", "voiceName", "personality", "customPersona", "assistantName", "userNickname",
   // The web Talk page's behaviour: the desktop app follows it (2026-12-30)
   "talkMode", "practiceLanguage", "proactive", "chattiness", "greetOnOpen", "world",
+  // The web Avatar Studio: what the character knows about the user (read here, edited on the web)
+  "aboutMe", "memories", "knowledge", "avoidTopics", "routines", "skills",
+  // The day each routine last ran on any device, so web and desktop do not both say it
+  "routinesFired",
 ];
 const POLL_MS = 2 * 60 * 1000;
 // Keys added in a later version: the first pull after the update takes the
 // account's values for them even when the account is not newer, so the
 // desktop defaults never overwrite what was picked on the web.
-const ADDED = { 2: ["talkMode", "practiceLanguage", "proactive", "chattiness", "greetOnOpen", "world"] };
-const KEYS_VERSION = 2;
+const ADDED = {
+  2: ["talkMode", "practiceLanguage", "proactive", "chattiness", "greetOnOpen", "world"],
+  3: ["aboutMe", "memories", "knowledge", "avoidTopics", "routines", "skills"],
+  4: ["routinesFired"],
+};
+const KEYS_VERSION = 4;
+// Edited only on the web (Avatar Studio): pulled, never sent from here, so an
+// old copy on this PC can never overwrite what the user changed on the web.
+const READ_ONLY = new Set(ADDED[3]);
+// Lists and objects (memories, routines, skills) are compared by value.
+const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 let applyRemote = async () => {};
 let timer = null;
@@ -33,7 +46,7 @@ const time = (t) => (t ? new Date(t).getTime() || 0 : 0);
 /** Sends local shared settings (or the given patch) to the account. */
 async function push(patch) {
   if (!auth.getState().loggedIn) return;
-  const body = pickShared(patch || settings.get());
+  const body = Object.fromEntries(Object.entries(pickShared(patch || settings.get())).filter(([k]) => !READ_ONLY.has(k)));
   if (!Object.keys(body).length) return;
   try {
     const res = await api.call("/api/assistant/settings", { method: "PUT", json: { settings: body } });
@@ -61,7 +74,7 @@ function pull() {
     const remote = pickShared(res?.settings || {});
     if ((local.sharedKeysVersion || 1) < KEYS_VERSION) {
       const added = Object.entries(ADDED).filter(([v]) => Number(v) > (local.sharedKeysVersion || 1)).flatMap(([, keys]) => keys);
-      const adopt = Object.fromEntries(added.filter((k) => k in remote && remote[k] !== local[k]).map((k) => [k, remote[k]]));
+      const adopt = Object.fromEntries(added.filter((k) => k in remote && !same(remote[k], local[k])).map((k) => [k, remote[k]]));
       if (Object.keys(adopt).length) await applyRemote(adopt);
       settings.set({ sharedKeysVersion: KEYS_VERSION });
       local = settings.get();
@@ -69,7 +82,7 @@ function pull() {
     // Local changes made while offline, or an account that never saved any: upload ours.
     if (local.sharedDirty || !res?.updated_at || !Object.keys(remote).length) return push();
     if (time(res.updated_at) <= time(local.sharedUpdatedAt)) return;
-    const changed = Object.fromEntries(Object.entries(remote).filter(([k, v]) => local[k] !== v));
+    const changed = Object.fromEntries(Object.entries(remote).filter(([k, v]) => !same(local[k], v)));
     if (Object.keys(changed).length) await applyRemote(changed);
     settings.set({ sharedUpdatedAt: res.updated_at });
   })().finally(() => {
