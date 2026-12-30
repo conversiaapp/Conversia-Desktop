@@ -254,7 +254,7 @@ test("after the update the account's Talk choices win over the desktop defaults"
   }
   await sync.pull();
   assert.deepEqual(applied, [{ talkMode: "joke", proactive: false }], "only the new keys; the account is older for the rest");
-  assert.equal(store.sharedKeysVersion, 5);
+  assert.equal(store.sharedKeysVersion, 6);
   assert.equal(store.language, "id");
   assert.ok(!apiCalls.some((c) => c.o.method === "PUT"), "nothing pushed over the account");
 });
@@ -269,4 +269,11 @@ test("persona: natural answers and light flirting, not for the professional pers
   assert.doesNotMatch(prompt.persona({ ...base, flirty: false }, "Luna"), /flirty/);
   const pro = prompt.persona({ ...base, personality: "profesional" }, "Luna");
   assert.doesNotMatch(pro, /flirty|playfully decline/);
+});
+
+test("reply language: follow, fixed or mixed (Avatar Studio)", () => {
+  const { languageRule } = require("../src/main/brain/prompt");
+  assert.match(languageRule({ language: "id" }), /language the user speaks/);
+  assert.match(languageRule({ language: "en", replyLanguage: "fixed" }), /Always reply in English/);
+  assert.match(languageRule({ language: "id", replyLanguage: "mix", mixLanguage: "en" }), /mix of Indonesian.*and English/);
 });

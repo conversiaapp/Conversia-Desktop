@@ -37,6 +37,9 @@ const OPTIONS = {
   // Shared with the web Talk page (backend AssistantSettingsController SHARED_KEYS)
   talkMode: ["chat", "language", "joke", "story", "teach", "homework", "assistant"],
   practiceLanguage: ["en", "zh", "ja", "ko", "id", "ar"],
+  // Avatar Studio reply language (2026-12-31): follow the user, always one, or a mix
+  replyLanguage: ["auto", "fixed", "mix"],
+  mixLanguage: ["id", "en", "zh", "ja", "ko"],
   chattiness: ["quiet", "normal", "chatty"],
   world: ["home", "loft", "garden", "library", "beach"],
 };
@@ -111,6 +114,8 @@ const BUILT_IN = {
   // ---- the web Talk page's behaviour (shared, synced with the account)
   talkMode: "chat", // what we do together: chat, language, joke, story, teach, homework, assistant
   practiceLanguage: "en", // language practised in the language mode
+  replyLanguage: "auto", // auto = the user's language; fixed = always `language`; mix = `language` + `mixLanguage`
+  mixLanguage: "en",
   proactive: true, // the avatar may start talking after a quiet while
   flirty: true, // light, wholesome flirting now and then (not with the professional personality)
   chattiness: "normal", // how often it does: quiet (never), normal, chatty
@@ -195,7 +200,7 @@ function validate(next, cur) {
       .map(([k, v]) => [k, Math.max(0, Math.min(1e7, Math.round(v)))]),
   );
   next.language = ["id", "en", "zh", "ja", "ko"].includes(next.language) ? next.language : "id";
-  for (const key of ["sttProvider", "ttsProvider", "llmProvider", "personality", "voiceStyle", "voiceName", "openaiVoice", "talkMode", "practiceLanguage", "chattiness", "world"]) {
+  for (const key of ["sttProvider", "ttsProvider", "llmProvider", "personality", "voiceStyle", "voiceName", "openaiVoice", "talkMode", "practiceLanguage", "replyLanguage", "mixLanguage", "chattiness", "world"]) {
     next[key] = oneOf(key, next[key], BUILT_IN[key]);
   }
   next.historyDays = oneOf("historyDays", Number(next.historyDays), BUILT_IN.historyDays);

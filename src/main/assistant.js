@@ -150,7 +150,7 @@ function directBrain(provider, s, extra = {}) {
 }
 
 function conversiaBrain(s, extra = {}) {
-  const ctx = { ...context(), language: s.language, persona: prompt.persona(s, avatarName(s)), notes: prompt.notes(s, extra) };
+  const ctx = { ...context(), language: s.language, replyLanguage: s.replyLanguage, mixLanguage: s.mixLanguage, persona: prompt.persona(s, avatarName(s)), notes: prompt.notes(s, extra) };
   const tools = toolsFor(s, { edufun: !studio.skillOff(s, "edufun") });
   return async (rounds) => {
     const out = await api.call("/api/desktop/assistant", {

@@ -21,6 +21,8 @@ const SHARED = [
   "routinesFired",
   // Light flirting on/off (Avatar Studio, 2026-12-30)
   "flirty",
+  // Reply language: follow the user, always one, or a mix (Avatar Studio, 2026-12-31)
+  "replyLanguage", "mixLanguage",
 ];
 const POLL_MS = 2 * 60 * 1000;
 // Keys added in a later version: the first pull after the update takes the
@@ -31,8 +33,9 @@ const ADDED = {
   3: ["aboutMe", "memories", "knowledge", "avoidTopics", "routines", "skills"],
   4: ["routinesFired"],
   5: ["flirty"],
+  6: ["replyLanguage", "mixLanguage"],
 };
-const KEYS_VERSION = 5;
+const KEYS_VERSION = 6;
 // Edited only on the web (Avatar Studio): pulled, never sent from here, so an
 // old copy on this PC can never overwrite what the user changed on the web.
 const READ_ONLY = new Set(ADDED[3]);

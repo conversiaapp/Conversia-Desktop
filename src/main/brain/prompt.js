@@ -14,6 +14,20 @@ const LANGUAGES = {
   ko: "Korean (polite, friendly)",
 };
 
+// Avatar Studio "reply language" (shared with the web; backend
+// DesktopAssistantController.languageRule says the same).
+function languageRule(s) {
+  const main = LANGUAGES[s.language] ? s.language : "id";
+  if (s.replyLanguage === "fixed") {
+    return `- Always reply in ${LANGUAGES[main]}, even when the user writes in another language (you still understand them).`;
+  }
+  if (s.replyLanguage === "mix") {
+    const second = LANGUAGES[s.mixLanguage] && s.mixLanguage !== main ? s.mixLanguage : main === "en" ? "id" : "en";
+    return `- Reply in a natural mix of ${LANGUAGES[main]} and ${LANGUAGES[second]}, the way bilingual friends talk: mostly ${LANGUAGES[main]}, with ${LANGUAGES[second]} words and short phrases inside the sentences. Keep it easy to follow.`;
+  }
+  return `- Reply in the language the user speaks. If unclear, use ${LANGUAGES[main]}.`;
+}
+
 const PERSONAS = {
   ceria:
     "Personality: a cute, cheerful and sweet girl. Playful and caring, calls herself 'aku' and the user 'kamu', may add light expressions like 'hehe', 'siap!', 'yay' - but stays helpful and never cringe.",
@@ -84,7 +98,7 @@ function systemPrompt(s, ctx, avatarName, extra = {}) {
     persona(s, avatarName),
     "You can control the PC with the provided tools: volume, media, brightness, apps, websites, YouTube, folders, screenshots, timers, reminders at a clock time (kept after restart), weather, notes, lock and power. You can also switch your own avatar (Fu Xuan, Ice Girl, Mao, Luna, Nova, Iris, Mia, Sophia).",
     "Rules:",
-    `- Reply in the language the user speaks. If unclear, use ${LANGUAGES[s.language] || LANGUAGES.id}.`,
+    languageRule(s),
     "- Your reply is spoken aloud: keep it to one or two short sentences, no markdown, no lists, no emoji.",
     "- When the user asks you to do something on the PC, call the matching tool(s). Several tools in one turn is fine.",
     "- When you call a tool, also write a short spoken confirmation, e.g. 'Oke, suaranya aku kecilin ya.'",
@@ -102,4 +116,4 @@ function systemPrompt(s, ctx, avatarName, extra = {}) {
     .join("\n");
 }
 
-module.exports = { systemPrompt, persona, notes, PERSONAS };
+module.exports = { systemPrompt, persona, notes, languageRule, PERSONAS };
