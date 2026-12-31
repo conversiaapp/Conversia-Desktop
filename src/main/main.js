@@ -322,6 +322,7 @@ function companionVoice(s = settings.get()) {
     language: s.language,
     avatarIdle: s.avatarIdle,
     idleSeconds: s.idleSeconds,
+    framing: s.framing,
   };
 }
 

@@ -50,12 +50,15 @@ export async function createLive2D(canvas, def, state) {
     model.scale.set(1);
     const natW = model.width;
     const natH = model.height;
-    const zoom = def.zoom || 1.15;
+    // Framing (web Avatar Studio > Look, synced): part of the model shown and the gap above it; auto = the catalog's.
+    const FRAMES = { shoulders: [0.45, 0.04], chest: [0.58, 0.04], waist: [0.72, 0.03], threeQuarter: [0.9, 0.03], full: [1.1, 0.02] };
+    const f = FRAMES[state.framing];
+    const zoom = f ? 1 / f[0] : def.zoom || 1.15;
     const scale = Math.min((h * zoom) / natH, (w * 2.8) / natW);
     model.scale.set(scale);
     model.anchor.set(0.5, 0);
     model.x = w / 2;
-    model.y = h * (def.top ?? 0.2);
+    model.y = h * (f ? f[1] : (def.top ?? 0.2));
   }
   layout();
 

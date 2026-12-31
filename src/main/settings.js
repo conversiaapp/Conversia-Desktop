@@ -42,6 +42,8 @@ const OPTIONS = {
   mixLanguage: ["id", "en", "zh", "ja", "ko"],
   chattiness: ["quiet", "normal", "chatty"],
   world: ["home", "loft", "garden", "library", "beach"],
+  // How much of the character shows (Avatar Studio > Look > Framing, 2026-12-31)
+  framing: ["auto", "shoulders", "chest", "waist", "threeQuarter", "full"],
 };
 
 const DEFAULT_MODELS = {
@@ -124,6 +126,8 @@ const BUILT_IN = {
   // ---- the web Avatar Studio (shared, read-only here: edited on the web, see studio.js)
   aboutMe: "",
   memories: [],
+  autoMemory: true, // the character adds and removes memories itself while chatting (brain/memory.js)
+  framing: "auto", // how much of the character shows (companion window)
   knowledge: "",
   avoidTopics: "",
   routines: [],
@@ -205,7 +209,7 @@ function validate(next, cur) {
     if (next[key] === undefined) continue;
     next[key] = [...new Set((Array.isArray(next[key]) ? next[key] : []).filter((l) => ["id", "en", "zh", "ja", "ko"].includes(l)))].slice(0, 5);
   }
-  for (const key of ["sttProvider", "ttsProvider", "llmProvider", "personality", "voiceStyle", "voiceName", "openaiVoice", "talkMode", "practiceLanguage", "replyLanguage", "mixLanguage", "chattiness", "world"]) {
+  for (const key of ["sttProvider", "ttsProvider", "llmProvider", "personality", "voiceStyle", "voiceName", "openaiVoice", "talkMode", "practiceLanguage", "replyLanguage", "mixLanguage", "chattiness", "world", "framing"]) {
     next[key] = oneOf(key, next[key], BUILT_IN[key]);
   }
   next.historyDays = oneOf("historyDays", Number(next.historyDays), BUILT_IN.historyDays);
@@ -218,6 +222,7 @@ function validate(next, cur) {
   next.cloudVoice = next.ttsProvider !== "windows";
   next.proactive = next.proactive !== false;
   next.flirty = next.flirty !== false;
+  next.autoMemory = next.autoMemory !== false;
   studio.clean(next);
   next.routinesFired = Object.fromEntries(
     Object.entries(next.routinesFired && typeof next.routinesFired === "object" ? next.routinesFired : {})

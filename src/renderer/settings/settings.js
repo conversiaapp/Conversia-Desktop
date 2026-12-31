@@ -90,12 +90,44 @@
     $("steps-label").textContent = `${S.agentMaxSteps} langkah`;
     $("persona-custom").hidden = S.personality !== "custom";
     $("idle-after").hidden = S.avatarIdle === "always";
-    $("mix-language").hidden = S.replyLanguage !== "mix";
+    renderLangs();
     const key = String(S.showHotkey || "").replace("CommandOrControl", "Ctrl");
     $("show-hotkey-note").textContent = key
       ? `Tampilkan atau sembunyikan avatar kapan saja dengan ${key} (ubah di tab Akun).`
       : "Tombol pintas untuk menampilkan avatar sedang mati (atur di tab Akun).";
   }
+
+  // ---- reply and speech languages (lists, so not plain data-k fields)
+  const LANGS = [["id", "Bahasa Indonesia"], ["en", "English"], ["zh", "中文 (Mandarin)"], ["ja", "日本語 (Jepang)"], ["ko", "한국어 (Korea)"]];
+  const listOf = (v) => (Array.isArray(v) ? v : []);
+  function renderLangs() {
+    const reply = listOf(S.replyLanguages);
+    const speech = listOf(S.speechLanguages);
+    const boxes = (attr, on) =>
+      LANGS.map(([c, n]) => `<label><input type="checkbox" ${attr} value="${c}" ${on.includes(c) ? "checked" : ""} /> ${esc(n)}</label>`).join("");
+    $("reply-langs").innerHTML = boxes("data-lang-reply", reply);
+    $("speech-langs").innerHTML = boxes("data-lang-speech", speech);
+    const one = $("reply-one-sel");
+    one.innerHTML = LANGS.map(([c, n]) => `<option value="${c}">${esc(n)}</option>`).join("");
+    one.value = reply[0] || S.language || "id";
+    $("reply-one").hidden = S.replyLanguage !== "fixed";
+    $("reply-mix").hidden = S.replyLanguage !== "mix";
+  }
+  /** The ticked languages, in the order they were picked (the first one leads). */
+  function picked(attr, before) {
+    const on = [...document.querySelectorAll(`[${attr}]:checked`)].map((x) => x.value);
+    const kept = listOf(before).filter((c) => on.includes(c));
+    return [...kept, ...on.filter((c) => !kept.includes(c))];
+  }
+  document.addEventListener("change", (e) => {
+    const el = e.target;
+    if (el.id === "reply-one-sel") save({ replyLanguages: [el.value, ...listOf(S.replyLanguages).filter((c) => c !== el.value)] });
+    else if (el.matches?.("[data-lang-reply]")) {
+      const list = picked("data-lang-reply", S.replyLanguages);
+      if (list.length < 2) toast("Pilih minimal 2 bahasa untuk dicampur");
+      save({ replyLanguages: list });
+    } else if (el.matches?.("[data-lang-speech]")) save({ speechLanguages: picked("data-lang-speech", S.speechLanguages) });
+  });
 
   function valueOf(el) {
     if (el.type === "checkbox") return el.checked;

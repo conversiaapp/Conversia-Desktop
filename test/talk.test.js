@@ -254,7 +254,7 @@ test("after the update the account's Talk choices win over the desktop defaults"
   }
   await sync.pull();
   assert.deepEqual(applied, [{ talkMode: "joke", proactive: false }], "only the new keys; the account is older for the rest");
-  assert.equal(store.sharedKeysVersion, 7);
+  assert.equal(store.sharedKeysVersion, 8);
   assert.equal(store.language, "id");
   assert.ok(!apiCalls.some((c) => c.o.method === "PUT"), "nothing pushed over the account");
 });
@@ -284,4 +284,33 @@ test("reply language: old 'auto' means the chosen language; picked language and 
   assert.deepEqual(replyChoice({ language: "ko", replyLanguage: "auto" }), { mode: "fixed", langs: ["ko"] });
   assert.match(languageRule({ language: "id", replyLanguage: "fixed", replyLanguages: ["ja"] }), /Always reply in Japanese/);
   assert.match(languageRule({ language: "id", replyLanguage: "mix", replyLanguages: ["id", "en", "ko"] }), /mix of Indonesian.*, English and Korean/);
+});
+
+// 31 Dec (evening): the character's own memory. memories is edited on the web,
+// so only that list goes up, after the newest copy came down.
+test("a remembered fact is added to the account's newest list and only that list is sent", async () => {
+  const { applyMemoryTool } = require("../src/main/brain/memory");
+  store = { ...store, memories: ["Kerja di Bandung"], sharedUpdatedAt: "2026-12-31T10:00:00.000Z", sharedKeysVersion: 8, sharedDirty: false };
+  loggedIn = true;
+  apiCalls = [];
+  apiReply = (p, o) =>
+    o.method === "GET"
+      ? { settings: { memories: ["Kerja di Bandung", "Punya kucing Momo"] }, updated_at: "2026-12-31T11:00:00.000Z" }
+      : { updated_at: "2026-12-31T11:05:00.000Z" };
+  let applied = null;
+  sync.start(async (changed) => {
+    applied = changed;
+    store = { ...store, ...changed };
+  });
+  const next = await sync.updateMemories((list) => applyMemoryTool(list, "remember", "Suka teh tarik"));
+  assert.deepEqual(applied?.memories, ["Kerja di Bandung", "Punya kucing Momo"]);
+  assert.deepEqual(next, ["Kerja di Bandung", "Punya kucing Momo", "Suka teh tarik"]);
+  const put = apiCalls.find((c) => c.o.method === "PUT");
+  assert.deepEqual(put.o.json, { settings: { memories: next } });
+  assert.equal(store.sharedUpdatedAt, "2026-12-31T11:05:00.000Z");
+  // nothing new: nothing sent
+  apiCalls = [];
+  assert.equal(await sync.updateMemories((list) => applyMemoryTool(list, "remember", "suka teh tarik")), null);
+  assert.ok(!apiCalls.some((c) => c.o.method === "PUT"));
+  sync.stop();
 });

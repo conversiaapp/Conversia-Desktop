@@ -703,6 +703,9 @@ const SKILLS = {
   create_note: createNote,
   pet,
   system_power: systemPower,
+  // the character's own memory (brain/memory.js): quiet, the reply says it if needed
+  remember: (args) => changeMemory("remember", args.fact),
+  forget: (args) => changeMemory("forget", args.fact),
   edufun_course: makeEdufunCourse({
     edufun: require("../edufun"),
     openExternal: (url) => shell.openExternal(url),
@@ -715,6 +718,13 @@ const SKILLS = {
   }),
   ...Object.fromEntries(Object.entries(files).filter(([k]) => !k.startsWith("_"))),
 };
+
+async function changeMemory(action, fact) {
+  const { applyMemoryTool } = require("../brain/memory");
+  const s = settings.get();
+  const next = await require("../sync").updateMemories((list) => applyMemoryTool(list, action, fact, s.autoMemory !== false));
+  return { ok: true, say: "", data: next ? { saved: true } : { saved: false } };
+}
 
 const CAPABILITY_NAMES = { pc: "kontrol PC", media: "media", web: "web", apps: "aplikasi", files: "folder", power: "daya" };
 

@@ -123,13 +123,16 @@ export async function create3D(canvas, def, state) {
     }
   }
   const headPos = new THREE.Vector3();
+  // Framing (web Avatar Studio > Look, synced): part of the body height shown, and the room above the head.
+  const FRAMES = { auto: [0.7, 0.2], shoulders: [0.32, 0.14], chest: [0.45, 0.12], waist: [0.62, 0.1], threeQuarter: [0.88, 0.06], full: [1.12, 0.04] };
   function layout() {
     const w = window.innerWidth;
     const h = window.innerHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    const visible = height * 0.7; // world units shown vertically
-    const top = box.max.y + visible * 0.2; // space above the head
+    const [part, room] = FRAMES[state.framing] || FRAMES.auto;
+    const visible = height * part; // world units shown vertically
+    const top = box.max.y + visible * room; // space above the head
     const cy = top - visible / 2;
     const dist = visible / 2 / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     camera.position.set(0, cy, dist);

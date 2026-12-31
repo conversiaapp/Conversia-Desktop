@@ -277,7 +277,8 @@ const CAPABILITY = {
 
 /** Tools for the current settings: switched-off capabilities and folder tools without folders are left out. */
 function toolsFor(s, { edufun = false } = {}) {
-  const all = [...PC_TOOLS, ...(s.folders?.length ? FILE_TOOLS : []), ...(edufun ? EDUFUN_TOOLS : [])];
+  const memory = s.autoMemory !== false ? require("./memory").MEMORY_TOOLS : [];
+  const all = [...PC_TOOLS, ...(s.folders?.length ? FILE_TOOLS : []), ...(edufun ? EDUFUN_TOOLS : []), ...memory];
   return all.filter((t) => s.capabilities?.[CAPABILITY[t.function.name]] !== false);
 }
 

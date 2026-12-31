@@ -631,6 +631,8 @@ import { createEffects } from "./effects.js";
 
   // ============================================================== ask ======
   const ACTION_LABELS = {
+    remember: "Mengingat...",
+    forget: "Melupakan...",
     set_volume: "Mengatur volume...",
     change_volume: "Mengatur volume...",
     set_mute: "Mengatur suara...",
@@ -736,7 +738,9 @@ import { createEffects } from "./effects.js";
     effects.hud(h);
   });
   api.onSettings((s) => {
+    const reframe = "framing" in s && s.framing !== state.framing;
     Object.assign(state, s);
+    if (reframe) driver?.resize();
     if (s.avatarIdle === "always") poke();
     else lastActive = Date.now(); // count from the change, not from the last use
     effects.apply();

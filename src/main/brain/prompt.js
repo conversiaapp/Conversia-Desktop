@@ -124,6 +124,7 @@ function systemPrompt(s, ctx, avatarName, extra = {}) {
     "- 'kecilin/pelanin suara' means change_volume down; 'gedein/kerasin' means up. 'dikit' means step 5, 'banget' means step 25.",
     "- To play a song or video use play_youtube; use web_search with site youtube only to browse results.",
     "- For questions about battery, memory, volume, etc. call get_system_status; you will get the result back to answer.",
+    s.autoMemory !== false ? require("./memory").MEMORY_RULE : "",
     notes(s, extra),
     ctx.now ? `Local time on the PC: ${ctx.now}.` : "",
     ctx.timezone ? `Timezone: ${ctx.timezone}.` : "",

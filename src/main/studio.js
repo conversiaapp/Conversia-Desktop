@@ -44,6 +44,7 @@ function notes(s) {
   if (s.avoidTopics) lines.push(`Do not discuss these topics; kindly steer away: ${s.avoidTopics}.`);
   if (s.aboutMe) lines.push(`About the user (they told you this): ${s.aboutMe}`);
   if (s.memories?.length) lines.push("Things you remember about the user:\n" + s.memories.map((m) => "- " + m).join("\n"));
+  if (s.autoMemory === false) lines.push("Memory saving is off: do not call remember (forget is still fine when asked).");
   if (s.knowledge) lines.push("Your knowledge notes (use them when relevant):\n" + s.knowledge);
   if (skillOff(s, "edufun")) lines.push("The user switched off the Edufun skill: do not open or make courses; they can switch it on in the Avatar Studio.");
   return lines.join("\n");

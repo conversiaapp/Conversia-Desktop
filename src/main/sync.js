@@ -25,6 +25,8 @@ const SHARED = [
   "replyLanguage", "mixLanguage",
   // Several reply languages, speech recognition mix (Avatar Studio, later 2026-12-31)
   "replyLanguages", "speechLanguages",
+  // Framing and the character's own memory switch (Avatar Studio, 2026-12-31 evening)
+  "framing", "autoMemory",
 ];
 const POLL_MS = 2 * 60 * 1000;
 // Keys added in a later version: the first pull after the update takes the
@@ -37,8 +39,9 @@ const ADDED = {
   5: ["flirty"],
   6: ["replyLanguage", "mixLanguage"],
   7: ["replyLanguages", "speechLanguages"],
+  8: ["framing", "autoMemory"],
 };
-const KEYS_VERSION = 7;
+const KEYS_VERSION = 8;
 // Edited only on the web (Avatar Studio): pulled, never sent from here, so an
 // old copy on this PC can never overwrite what the user changed on the web.
 const READ_ONLY = new Set(ADDED[3]);
@@ -101,6 +104,28 @@ function pull() {
 }
 
 /**
+ * The character remembered or forgot something (brain/memory.js). memories is
+ * edited on the web, so it is never pushed with the rest: first the account's
+ * newest list is pulled, then `change(list)` makes one change to it, and only
+ * that list is sent. Returns the new list (null: nothing changed). Offline, the
+ * change stays on this PC until the next web edit.
+ */
+async function updateMemories(change) {
+  await pull().catch(() => {});
+  const next = change(Array.isArray(settings.get().memories) ? settings.get().memories : []);
+  if (!next) return null;
+  settings.set({ memories: next });
+  if (!auth.getState().loggedIn) return next;
+  try {
+    const res = await api.call("/api/assistant/settings", { method: "PUT", json: { settings: { memories: next } } });
+    settings.set({ sharedUpdatedAt: res?.updated_at || null });
+  } catch (e) {
+    console.warn("memory sync failed:", e.message);
+  }
+  return next;
+}
+
+/**
  * onRemoteChange(changed) applies settings that came from the account (it
  * must save them; an avatar may need downloading first).
  */
@@ -114,4 +139,10 @@ function start(onRemoteChange) {
   pull();
 }
 
-module.exports = { SHARED, start, pull, push, pickShared };
+/** Stops the regular pull (app quit, tests). */
+function stop() {
+  clearInterval(timer);
+  timer = null;
+}
+
+module.exports = { SHARED, start, stop, pull, push, pickShared, updateMemories };
