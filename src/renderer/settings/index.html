@@ -270,7 +270,24 @@
               <option value="ja">日本語 (Jepang)</option>
               <option value="ko">한국어 (Korea)</option>
             </select>
-            <small class="hint">Bahasa yang didengar dan dipakai avatar untuk menjawab. Kalau kamu bicara dengan bahasa lain dari daftar ini, avatar ikut menjawab dengan bahasa itu.</small>
+            <small class="hint">Bahasa yang didengar avatar, dan bahasa utama jawabannya.</small>
+          </label>
+          <label class="field"><span>Bahasa jawaban</span>
+            <select data-k="replyLanguage">
+              <option value="auto">Ikuti bahasaku (menjawab dengan bahasa yang kamu pakai)</option>
+              <option value="fixed">Selalu bahasa ucapan di atas</option>
+              <option value="mix">Campur dua bahasa</option>
+            </select>
+            <small class="hint">Sama dengan Avatar Studio di web; mengubahnya di sini juga mengubah di web.</small>
+          </label>
+          <label class="field" id="mix-language"><span>Campur dengan</span>
+            <select data-k="mixLanguage">
+              <option value="id">Bahasa Indonesia</option>
+              <option value="en">English</option>
+              <option value="zh">中文 (Mandarin)</option>
+              <option value="ja">日本語 (Jepang)</option>
+              <option value="ko">한국어 (Korea)</option>
+            </select>
           </label>
         </section>
 

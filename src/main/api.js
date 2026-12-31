@@ -54,10 +54,12 @@ function assistant(messages, context, toolRound) {
   });
 }
 
-async function stt(bytes, mime = "audio/webm", language) {
+async function stt(bytes, mime = "audio/webm", language, languages) {
   const form = new FormData();
   form.append("audio", new Blob([bytes], { type: mime }), "speech.webm");
   if (language) form.append("language", language);
+  // speech recognition "mix": the server detects which of these is spoken
+  if (Array.isArray(languages) && new Set(languages).size > 1) form.append("languages", [...new Set(languages)].join(","));
   const data = await call("/api/desktop/stt", { body: form, timeout: 45000 });
   return data?.text || "";
 }

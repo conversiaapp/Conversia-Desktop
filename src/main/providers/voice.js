@@ -157,7 +157,10 @@ async function transcribeWith(provider, bytes, mime = "audio/webm") {
   const s = settings.get();
   // Practising a language on the Talk page: listen for that language.
   const lang = listenLanguage(s);
-  if (provider === "conversia") return api.stt(bytes, mime, lang);
+  // Speech recognition "mix" (2+ languages), except while practising one language
+  const practising = lang !== s.language;
+  const mixed = !practising && Array.isArray(s.speechLanguages) && new Set(s.speechLanguages).size > 1 ? [...new Set(s.speechLanguages)] : null;
+  if (provider === "conversia") return api.stt(bytes, mime, lang, mixed);
   const form = new FormData();
   form.append("file", new Blob([bytes], { type: mime }), `speech.${extFor(mime)}`);
   if (provider === "elevenlabs") {
@@ -167,8 +170,9 @@ async function transcribeWith(provider, bytes, mime = "audio/webm") {
   }
   if (provider === "openai") {
     form.append("model", "gpt-4o-mini-transcribe");
-    form.append("language", lang);
-    if (lang === "id") form.append("prompt", "Perintah suara untuk asisten desktop Conversia. Istilah: volume, suara, buka, YouTube, Spotify, putar.");
+    if (!mixed) form.append("language", lang);
+    else form.append("prompt", "Voice command; the speaker may switch between these languages: " + mixed.join(", ") + ".");
+    if (lang === "id" && !mixed) form.append("prompt", "Perintah suara untuk asisten desktop Conversia. Istilah: volume, suara, buka, YouTube, Spotify, putar.");
     const data = await post("https://api.openai.com/v1/audio/transcriptions", { headers: { Authorization: `Bearer ${key("openai")}` }, form });
     return String(data?.text || "").trim();
   }

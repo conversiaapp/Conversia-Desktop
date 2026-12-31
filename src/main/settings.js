@@ -114,7 +114,7 @@ const BUILT_IN = {
   // ---- the web Talk page's behaviour (shared, synced with the account)
   talkMode: "chat", // what we do together: chat, language, joke, story, teach, homework, assistant
   practiceLanguage: "en", // language practised in the language mode
-  replyLanguage: "auto", // auto = the user's language; fixed = always `language`; mix = `language` + `mixLanguage`
+  replyLanguage: "fixed", // fixed = always one language (replyLanguages[0] or `language`); mix = replyLanguages; auto = the user's language
   mixLanguage: "en",
   proactive: true, // the avatar may start talking after a quiet while
   flirty: true, // light, wholesome flirting now and then (not with the professional personality)
@@ -200,6 +200,11 @@ function validate(next, cur) {
       .map(([k, v]) => [k, Math.max(0, Math.min(1e7, Math.round(v)))]),
   );
   next.language = ["id", "en", "zh", "ja", "ko"].includes(next.language) ? next.language : "id";
+  // Reply languages (fixed: one, mix: 2-5) and speech recognition languages (2+ = mix). Unset stays unset.
+  for (const key of ["replyLanguages", "speechLanguages"]) {
+    if (next[key] === undefined) continue;
+    next[key] = [...new Set((Array.isArray(next[key]) ? next[key] : []).filter((l) => ["id", "en", "zh", "ja", "ko"].includes(l)))].slice(0, 5);
+  }
   for (const key of ["sttProvider", "ttsProvider", "llmProvider", "personality", "voiceStyle", "voiceName", "openaiVoice", "talkMode", "practiceLanguage", "replyLanguage", "mixLanguage", "chattiness", "world"]) {
     next[key] = oneOf(key, next[key], BUILT_IN[key]);
   }

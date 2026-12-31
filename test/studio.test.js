@@ -131,7 +131,7 @@ test("Avatar Studio data comes from the account and is never sent back", async (
   }
   await sync.pull();
   assert.deepEqual(applied, [{ memories: ["suka kopi"], aboutMe: "mahasiswa" }]);
-  assert.equal(store.sharedKeysVersion, 6);
+  assert.equal(store.sharedKeysVersion, 7);
 
   // Equal lists are not applied again on the next pull.
   store.sharedUpdatedAt = "2026-11-01T00:00:00Z";

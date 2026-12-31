@@ -254,7 +254,7 @@ test("after the update the account's Talk choices win over the desktop defaults"
   }
   await sync.pull();
   assert.deepEqual(applied, [{ talkMode: "joke", proactive: false }], "only the new keys; the account is older for the rest");
-  assert.equal(store.sharedKeysVersion, 6);
+  assert.equal(store.sharedKeysVersion, 7);
   assert.equal(store.language, "id");
   assert.ok(!apiCalls.some((c) => c.o.method === "PUT"), "nothing pushed over the account");
 });
@@ -273,7 +273,15 @@ test("persona: natural answers and light flirting, not for the professional pers
 
 test("reply language: follow, fixed or mixed (Avatar Studio)", () => {
   const { languageRule } = require("../src/main/brain/prompt");
-  assert.match(languageRule({ language: "id" }), /language the user speaks/);
+  assert.match(languageRule({ language: "id", replyLanguage: "auto", replyLanguages: [] }), /language the user speaks/);
   assert.match(languageRule({ language: "en", replyLanguage: "fixed" }), /Always reply in English/);
   assert.match(languageRule({ language: "id", replyLanguage: "mix", mixLanguage: "en" }), /mix of Indonesian.*and English/);
+});
+
+test("reply language: old 'auto' means the chosen language; picked language and several in a mix", () => {
+  const { languageRule, replyChoice } = require("../src/main/brain/prompt");
+  // settings from before replyLanguages existed: never picked, so always the chosen language
+  assert.deepEqual(replyChoice({ language: "ko", replyLanguage: "auto" }), { mode: "fixed", langs: ["ko"] });
+  assert.match(languageRule({ language: "id", replyLanguage: "fixed", replyLanguages: ["ja"] }), /Always reply in Japanese/);
+  assert.match(languageRule({ language: "id", replyLanguage: "mix", replyLanguages: ["id", "en", "ko"] }), /mix of Indonesian.*, English and Korean/);
 });

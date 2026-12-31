@@ -150,7 +150,8 @@ function directBrain(provider, s, extra = {}) {
 }
 
 function conversiaBrain(s, extra = {}) {
-  const ctx = { ...context(), language: s.language, replyLanguage: s.replyLanguage, mixLanguage: s.mixLanguage, persona: prompt.persona(s, avatarName(s)), notes: prompt.notes(s, extra) };
+  const reply = prompt.replyChoice(s);
+  const ctx = { ...context(), language: s.language, replyLanguage: reply.mode, replyLanguages: reply.langs, mixLanguage: s.mixLanguage, persona: prompt.persona(s, avatarName(s)), notes: prompt.notes(s, extra) };
   const tools = toolsFor(s, { edufun: !studio.skillOff(s, "edufun") });
   return async (rounds) => {
     const out = await api.call("/api/desktop/assistant", {

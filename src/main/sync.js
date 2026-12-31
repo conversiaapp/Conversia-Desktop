@@ -23,6 +23,8 @@ const SHARED = [
   "flirty",
   // Reply language: follow the user, always one, or a mix (Avatar Studio, 2026-12-31)
   "replyLanguage", "mixLanguage",
+  // Several reply languages, speech recognition mix (Avatar Studio, later 2026-12-31)
+  "replyLanguages", "speechLanguages",
 ];
 const POLL_MS = 2 * 60 * 1000;
 // Keys added in a later version: the first pull after the update takes the
@@ -34,8 +36,9 @@ const ADDED = {
   4: ["routinesFired"],
   5: ["flirty"],
   6: ["replyLanguage", "mixLanguage"],
+  7: ["replyLanguages", "speechLanguages"],
 };
-const KEYS_VERSION = 6;
+const KEYS_VERSION = 7;
 // Edited only on the web (Avatar Studio): pulled, never sent from here, so an
 // old copy on this PC can never overwrite what the user changed on the web.
 const READ_ONLY = new Set(ADDED[3]);

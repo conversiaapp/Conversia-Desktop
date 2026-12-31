@@ -90,6 +90,7 @@
     $("steps-label").textContent = `${S.agentMaxSteps} langkah`;
     $("persona-custom").hidden = S.personality !== "custom";
     $("idle-after").hidden = S.avatarIdle === "always";
+    $("mix-language").hidden = S.replyLanguage !== "mix";
     const key = String(S.showHotkey || "").replace("CommandOrControl", "Ctrl");
     $("show-hotkey-note").textContent = key
       ? `Tampilkan atau sembunyikan avatar kapan saja dengan ${key} (ubah di tab Akun).`

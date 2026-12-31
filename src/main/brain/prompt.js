@@ -16,16 +16,34 @@ const LANGUAGES = {
 
 // Avatar Studio "reply language" (shared with the web; backend
 // DesktopAssistantController.languageRule says the same).
-function languageRule(s) {
+// The reply languages: { mode, langs } (langs[0] leads). Same as the web's
+// replyChoice: settings from before 31 Dec (no replyLanguages) that still say
+// "auto" were never picked, and mean the chosen language, always.
+function replyChoice(s) {
   const main = LANGUAGES[s.language] ? s.language : "id";
-  if (s.replyLanguage === "fixed") {
-    return `- Always reply in ${LANGUAGES[main]}, even when the user writes in another language (you still understand them).`;
+  const picked = [...new Set((Array.isArray(s.replyLanguages) ? s.replyLanguages : []).filter((l) => LANGUAGES[l]))].slice(0, 5);
+  const mode = !s.replyLanguage || (s.replyLanguage === "auto" && !Array.isArray(s.replyLanguages)) ? "fixed" : s.replyLanguage;
+  if (mode === "fixed") return { mode, langs: [picked[0] || main] };
+  if (mode === "mix") {
+    if (picked.length >= 2) return { mode, langs: picked };
+    const first = picked[0] || main;
+    const second = LANGUAGES[s.mixLanguage] && s.mixLanguage !== first ? s.mixLanguage : first === "en" ? "id" : "en";
+    return { mode, langs: [first, second] };
   }
-  if (s.replyLanguage === "mix") {
-    const second = LANGUAGES[s.mixLanguage] && s.mixLanguage !== main ? s.mixLanguage : main === "en" ? "id" : "en";
-    return `- Reply in a natural mix of ${LANGUAGES[main]} and ${LANGUAGES[second]}, the way bilingual friends talk: mostly ${LANGUAGES[main]}, with ${LANGUAGES[second]} words and short phrases inside the sentences. Keep it easy to follow.`;
+  return { mode: "auto", langs: [main] };
+}
+
+const nameList = (codes) => (codes.length > 1 ? codes.slice(0, -1).map((c) => LANGUAGES[c]).join(", ") + " and " + LANGUAGES[codes.at(-1)] : LANGUAGES[codes[0]]);
+
+function languageRule(s) {
+  const { mode, langs } = replyChoice(s);
+  if (mode === "fixed") {
+    return `- Always reply in ${LANGUAGES[langs[0]]}, in every message, even when the user writes in another language or earlier messages used another language (you still understand them).`;
   }
-  return `- Reply in the language the user speaks. If unclear, use ${LANGUAGES[main]}.`;
+  if (mode === "mix") {
+    return `- Reply in a natural mix of ${nameList(langs)}, the way multilingual friends talk: mostly ${LANGUAGES[langs[0]]}, with words and short phrases of the others inside the sentences. Keep it easy to follow, in every message.`;
+  }
+  return `- Reply in the language the user speaks. If unclear, use ${LANGUAGES[langs[0]]}.`;
 }
 
 const PERSONAS = {
@@ -116,4 +134,4 @@ function systemPrompt(s, ctx, avatarName, extra = {}) {
     .join("\n");
 }
 
-module.exports = { systemPrompt, persona, notes, languageRule, PERSONAS };
+module.exports = { systemPrompt, persona, notes, languageRule, replyChoice, PERSONAS };
