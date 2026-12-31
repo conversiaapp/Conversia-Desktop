@@ -22,6 +22,8 @@ async function call(pathname, { method = "POST", json, body, headers = {}, timeo
       signal: ctrl.signal,
       headers: {
         Authorization: `Bearer ${token}`,
+        // Lets the backend count this as desktop use (superadmin dashboard, daily activity).
+        "X-Conversia-Client": "desktop",
         ...(json ? { "Content-Type": "application/json" } : {}),
         ...headers,
       },
